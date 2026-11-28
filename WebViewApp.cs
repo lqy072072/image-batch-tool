@@ -824,7 +824,7 @@ namespace ImageBatchTool
             Size = new Size(360, 220);
             string skin = "dark";
             try {
-                string shared = AppModule.SharedSkinFile();
+                string shared = AppModule.EnsureSharedSkin();
                 string sf = Path.Combine(Application.StartupPath, "skin.txt");
                 if (File.Exists(shared)) skin = File.ReadAllText(shared).Trim().ToLower();
                 else if (File.Exists(sf)) skin = File.ReadAllText(sf).Trim().ToLower();
@@ -2891,7 +2891,7 @@ namespace ImageBatchTool
         string ReadSkinName()
         {
             try {
-                string shared = AppModule.SharedSkinFile();
+                string shared = AppModule.EnsureSharedSkin();
                 if (File.Exists(shared)) {
                     string s = File.ReadAllText(shared).Trim().ToLowerInvariant();
                     if (s.Length > 0) return NormalizeSkin(s);

@@ -459,13 +459,11 @@ namespace ImageBatchInstaller
 
                 string commonArchive = Path.Combine(tempDir, "common.7z");
                 CopyRange(myExe, pCommon, pAlbum - pCommon, commonArchive);
-
-                UpdateStatus("解压公共文件...");
-                SetProgress(10);
                 string sevenZipOutput = "";
-                int code = ExtractArchive(sevenZipExe, commonArchive, targetPath, tempDir, delegate {}, out sevenZipOutput);
-                if (code != 0) throw new Exception("公共文件解压失败，代码 " + code + "：\n" + sevenZipOutput);
+                int code = 0;
 
+                // 公共包在模块解压完之后再覆盖一次：里面带的是最新版 exe 与卸载器，
+                // 避免为了换两个 exe 去重压缩 1.4GB 的模块包。
                 if (wantAlbum)
                 {
                     UpdateStatus("解压相册组件...");
@@ -495,6 +493,11 @@ namespace ImageBatchInstaller
                     if (!File.Exists(Path.Combine(targetPath, "图片编辑", "图片编辑.exe")))
                         throw new Exception("图片编辑组件解压后未找到「图片编辑\\图片编辑.exe」");
                 }
+
+                UpdateStatus("覆盖最新程序与卸载器...");
+                SetProgress(89);
+                code = ExtractArchive(sevenZipExe, commonArchive, targetPath, tempDir, delegate {}, out sevenZipOutput);
+                if (code != 0) throw new Exception("公共文件解压失败，代码 " + code + "：\n" + sevenZipOutput);
 
                 SetProgress(90);
                 UpdateStatus("统一皮肤配置...");
