@@ -64,7 +64,7 @@ namespace ImageBatchInstaller
             StartPosition = FormStartPosition.CenterScreen;
             BackColor = BgColor;
             ForeColor = TextColor;
-            Text = "图片批处理工具 v2.58";
+            Text = "图片批处理工具 v2.59";
             DoubleBuffered = true;
 
             ApplyWindowRoundedRegion();
@@ -104,7 +104,7 @@ namespace ImageBatchInstaller
             AddCloseCircle(16, 12);
 
             var titleText = new Label();
-            titleText.Text = "图片批处理工具 v2.58 安装向导";
+            titleText.Text = "图片批处理工具 v2.59 安装向导";
             titleText.ForeColor = SubTextColor;
             titleText.Font = new Font("微软雅黑", 9f);
             titleText.AutoSize = false;
@@ -497,6 +497,9 @@ namespace ImageBatchInstaller
                 }
 
                 SetProgress(90);
+                UpdateStatus("统一皮肤配置...");
+                NormalizeSkinDefaults(targetPath, wantAlbum, wantEdit);
+
                 UpdateStatus("写入版本说明...");
                 WriteRootReadme(targetPath, wantAlbum, wantEdit);
 
@@ -567,10 +570,43 @@ namespace ImageBatchInstaller
             }
         }
 
+        // 安装包里的两个模块各自带了一份 skin.txt，历史上可能分别停在 aurora / dark。
+        // 干净安装或新版卸载器清掉 %APPDATA%\ImageBatchTool 后，共享皮肤文件不存在，
+        // 两个模块就会各读各的本地 skin.txt，出现“相册和图片编辑皮肤不一样”。
+        // 安装完成时统一本地默认值，并只在共享文件缺失/为空时补一个 dark，避免覆盖用户已有选择。
+        void NormalizeSkinDefaults(string targetPath, bool album, bool edit)
+        {
+            try
+            {
+                string appData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ImageBatchTool");
+                Directory.CreateDirectory(appData);
+                string shared = Path.Combine(appData, "skin_shared.txt");
+                bool needSeed = true;
+                try { needSeed = !File.Exists(shared) || File.ReadAllText(shared).Trim().Length == 0; }
+                catch { needSeed = true; }
+                if (needSeed)
+                    File.WriteAllText(shared, "dark", new UTF8Encoding(false));
+
+                if (album) NormalizeModuleSkin(Path.Combine(targetPath, "相册"));
+                if (edit) NormalizeModuleSkin(Path.Combine(targetPath, "图片编辑"));
+            }
+            catch { }
+        }
+
+        void NormalizeModuleSkin(string moduleDir)
+        {
+            try
+            {
+                if (!Directory.Exists(moduleDir)) return;
+                File.WriteAllText(Path.Combine(moduleDir, "skin.txt"), "dark", new UTF8Encoding(false));
+            }
+            catch { }
+        }
+
         void WriteRootReadme(string targetPath, bool album, bool edit)
         {
             var sb = new StringBuilder();
-            sb.AppendLine("图片批处理工具 v2.58");
+            sb.AppendLine("图片批处理工具 v2.59");
             sb.AppendLine();
             if (album) sb.AppendLine("相册：相册\\相册.exe");
             if (edit) sb.AppendLine("图片编辑：图片编辑\\图片编辑.exe");
@@ -600,8 +636,8 @@ namespace ImageBatchInstaller
             using (RegistryKey k = Registry.CurrentUser.CreateSubKey(baseKey + "\\" + keyName))
             {
                 if (k == null) return;
-                k.SetValue("DisplayName", "图片批处理工具 v2.58（" + component + "）");
-                k.SetValue("DisplayVersion", "2.58");
+                k.SetValue("DisplayName", "图片批处理工具 v2.59（" + component + "）");
+                k.SetValue("DisplayVersion", "2.59");
                 k.SetValue("Publisher", "純潔の工口君");
                 k.SetValue("InstallLocation", targetPath);
                 k.SetValue("DisplayIcon", iconPath);
