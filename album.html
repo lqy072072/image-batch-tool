@@ -344,8 +344,8 @@ body.skin-light .dup-cell .nm { color:#222; }
 body.mode-album .main { display:none; }
 body.mode-album #titlebar { display:none; }
 body.mode-album .alb-overlay { display:flex !important; }
-body.mode-album .alb-overlay { bottom:36px; }
-body.mode-album #albumExportBar { position:fixed; left:0; right:0; bottom:0; z-index:700; display:flex!important; visibility:visible!important; height:36px; min-height:36px; padding:4px 10px; gap:6px; flex-wrap:nowrap; overflow-x:auto; }
+/* 相册模式不显示图片编辑的导出栏；它属于编辑器，串到这里会遮住相册底栏并让布局少 36px。 */
+body.mode-album #albumExportBar { display:none !important; }
 .alb-titlebar { border-bottom:1px solid #1a1a1a !important; }
 .alb-head { display:flex; align-items:center; gap:14px; padding:10px 16px; border-bottom:1px solid #333; background:#2b2b2b; flex-shrink:0; flex-wrap:wrap; position:relative; z-index:20; }
 .alb-search-row { display:none; flex:0 0 100%; align-items:center; gap:10px; padding-top:2px; }
@@ -574,6 +574,9 @@ body.skin-light .alb-day-h:hover { background:#eaeaf0; color:#111; }
 .alb-foot #albFootInfo .stat.ok b { color:#6fcf8a; }
 .alb-foot #albFootInfo .stat.busy b { color:#e0b35a; }
 .alb-foot #albFootInfo .sep { width:1px; height:12px; flex:none; background:#3a3a3f; }
+.alb-toast { position:fixed; left:50%; bottom:52px; transform:translate(-50%,8px); max-width:min(720px,80vw); padding:8px 16px; border-radius:8px; background:rgba(20,20,22,.94); border:1px solid rgba(255,255,255,.16); color:#f0e0b0; font-size:12px; line-height:1.5; box-shadow:0 8px 30px rgba(0,0,0,.45); opacity:0; pointer-events:none; transition:opacity .16s ease, transform .16s ease; z-index:1200; white-space:pre-wrap; text-align:center; }
+.alb-toast.on { opacity:1; transform:translate(-50%,0); }
+body.skin-light .alb-toast { background:rgba(255,255,255,.97); border-color:#d0d0d6; color:#333; box-shadow:0 8px 24px rgba(0,0,0,.18); }
 .alb-mark { display:flex; align-items:center; justify-content:center; }
 .alb-mark .mk-wrap { position:relative; width:100%; height:100%; }
 .alb-mark img { width:100%; height:100%; object-fit:cover; border-radius:6px; border:2px solid #fff; box-shadow:0 2px 8px rgba(0,0,0,.5); display:block; }
@@ -1329,6 +1332,7 @@ window.addEventListener('mouseup', function(e) {
     <div class="alb-empty" id="albEmpty">还没有相册路径，点右上「＋ 添加文件夹」选择文件夹（也可以直接选磁盘根目录）</div>
   </div>
   <div class="alb-foot"><span id="albSub"></span><span id="albFootInfo" title=""></span></div>
+  <div class="alb-toast" id="albToast"></div>
 </div>
 <div class="alb-ctx" id="albCtx">
   <div class="alb-ctx-item" data-a="info">详细信息</div>
@@ -2964,8 +2968,7 @@ if (window.chrome && chrome.webview) {
         box.innerHTML = '<span style="color:#f66;font-size:11px">挑片失败</span>';
       }
     } else if (m.type === 'toast') {
-      const sb3 = document.getElementById('statusBox');
-      if (sb3) { sb3.textContent = m.msg || ''; sb3.style.color = '#ffd479'; }
+      toastMsg(m.msg || '');
     } else if (m.type === 'reflutfile') {
       const p = prompt('给生成的 LUT 起个名字（不要带 .cube）', '参考_' + Date.now().toString().slice(-4));
       if (p) post('reflut|' + m.path + '|' + p);
@@ -3056,6 +3059,8 @@ if (window.chrome && chrome.webview) {
 (function () {
   function inField(t) { return t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName); }
   document.addEventListener('keydown', function (e) {
+    // 这些是图片编辑的快捷键，不能作用到相册上（尤其是 Delete/Space/Ctrl+Enter）。
+    if (document.body.classList.contains('mode-album')) return;
     if (inField(e.target)) return;
     var key = e.key;
     if (e.ctrlKey && !e.shiftKey && (key === 'o' || key === 'O')) { e.preventDefault(); post('addfiles'); return; }
@@ -3230,7 +3235,20 @@ document.addEventListener("keydown",function(e){
 // ==================== 相册 UI ====================
 window._alb = {root:'',roots:[],items:[],byPath:{},thumbs:{},thumbReq:{},thumbFail:{},cellMap:{},thumbQueue:[],thumbActive:0,tab:'all',sel:false,selSet:{},viewerPath:null,viewerData:null,viewerLivePlaying:false,loading:true,total:0,scanItems:0,scanDone:0,scanTotal:0,scanPaused:false,scanRunning:false,allPaths:null,selAllActive:false,selAllWant:false,selAllPending:false,map:null,layer:null,leafletLoading:false,lastDraw:0,faces:null,faceBusy:false,facePaused:false,faceDone:0,faceTotal:0,person:-1,device:'',timeSort:false,collapsed:{},autoPreload:false,autoTarget:0,autoTimer:null,fullLoading:false,dataLoaded:false,virtualActive:false,vSpace:null,vList:null,vDirty:true,vRaf:0,vCols:0,vCw:150,vRowH:160,pageOff:0,virtualFallback:false,searchMode:false,search:'',searchTotal:0,searchTimer:null,mapFocus:null,mapMarkers:[],aiReady:false,aiIndexing:false,aiPaused:false,aiDone:0,aiTotal:0,aiCount:0,aiOcr:false,aiObj:false,aiPerf:'mid',aiPending:false,aiResults:null,aiResultsQ:'',aiError:'',searchTagOnly:'',meta:{items:{},albums:[],searches:[],saved:[],people:{names:{},hidden:{}}},folders:[],treeOpen:false,folderRoot:'',folderPath:'',albumId:'',albumOpen:false,favOnly:false,minRating:0,savedSearches:[],searchHistory:[],personShowHidden:false,importKind:'',importPath:''};
 
-function toastMsg(msg){ const sb=document.getElementById('statusBox'); if(sb){ sb.textContent=msg; sb.style.color='#ffd479'; } }
+let _albToastTimer = null;
+function albToast(msg){
+  const t = document.getElementById('albToast');
+  if(!t) return;
+  t.textContent = String(msg==null?'':msg);
+  t.classList.add('on');
+  if(_albToastTimer) clearTimeout(_albToastTimer);
+  _albToastTimer = setTimeout(function(){ t.classList.remove('on'); }, 2600);
+}
+function toastMsg(msg){
+  // 相册模式没有编辑器的导出底栏，提示不能写到隐藏的 statusBox 里。
+  if(document.body.classList.contains('mode-album')){ albToast(msg); return; }
+  const sb=document.getElementById('statusBox'); if(sb){ sb.textContent=msg; sb.style.color='#ffd479'; }
+}
 function escAttr(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 function albFmtTime(ts){ if(!ts) return ''; const d=new Date(ts*1000); const p=function(n){return n<10?'0'+n:''+n;}; return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes()); }
 function albFmtDur(s){ s=Math.round(s||0); const m=Math.floor(s/60); return m>0? m+':'+(s%60<10?'0':'')+(s%60) : '0:'+(s<10?'0':'')+s; }
