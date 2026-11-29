@@ -2819,8 +2819,9 @@ namespace ImageBatchTool
                 if (web.CoreWebView2 == null) { MessageBox.Show("WebView2 初始化超时"); return; }
                 // 关键：透明背景必须在首次 Navigate 之前写入，否则旧导航留下的不透明表面不会重绘。
                 ApplyNativeSkin(ReadSkinName(), this, web);
-                // 拖放交给宿主窗体处理（WebView2 不吞掉拖放）
-                try { web.AllowExternalDrop = false; } catch { }
+                // 拖放：相册仍由宿主窗体接收（文件多、走原生 OLE 更稳）；
+                // 图片编辑改为 WebView2 接收，页面才有 dragover/drop 事件来显示拖入提示。
+                try { web.AllowExternalDrop = !AppModule.IsAlbum; } catch { }
                 this.AllowDrop = true;
                 this.DragEnter += (s, ev) => {
                     if (ev.Data.GetDataPresent(DataFormats.FileDrop)) ev.Effect = DragDropEffects.Copy;
@@ -3863,10 +3864,63 @@ namespace ImageBatchTool
             }
         }
 
+        // 返回 true 表示这条消息就是拖入文件，已经处理完，不再走普通文本分支。
+        bool TryHandleDroppedFiles(CoreWebView2WebMessageReceivedEventArgs e)
+        {
+            try
+            {
+                var extra = e.AdditionalObjects;
+                if (extra == null || extra.Count == 0) return false;
+                var paths = new List<string>();
+                foreach (var o in extra)
+                {
+                    var f = o as CoreWebView2File;
+                    if (f != null && !string.IsNullOrEmpty(f.Path)) paths.Add(f.Path);
+                }
+                if (paths.Count == 0) return false;
+                HandleDroppedFiles(paths);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Log("读取拖入文件失败: " + ex.Message);
+                return false;
+            }
+        }
+
+        // 图片编辑模块：拖进来的图片立即导入并选中第一张新图，拖完就能直接调参数。
+        void HandleDroppedFiles(List<string> paths)
+        {
+            try
+            {
+                if (AppModule.IsAlbum || paths == null || paths.Count == 0) return;
+                int before = files.Count;
+                int added = AddPaths(paths);
+                if (added <= 0)
+                {
+                    Send("{\"type\":\"toast\",\"msg\":\"这些图片已经在列表里了\"}");
+                    return;
+                }
+                if (files.Count > before)
+                {
+                    selected = before;
+                    cachedBase = null;
+                }
+                SendState();
+                QueuePreview();
+                Send("{\"type\":\"toast\",\"msg\":\"已导入 " + added + " 张图片\"}");
+                Log("拖入导入 " + added + " 张（共 " + files.Count + " 张）");
+            }
+            catch (Exception ex) { Log("拖入导入失败: " + ex.Message); }
+        }
+
         void Web_Message(object sender, CoreWebView2WebMessageReceivedEventArgs e)
         {
             try
             {
+                // 拖入图片：JS 用 postMessageWithAdditionalObjects 传 File 对象，
+                // 这里从 AdditionalObjects 取真实磁盘路径（File.name 拿不到目录）。
+                if (TryHandleDroppedFiles(e)) return;
                 string msg = e.TryGetWebMessageAsString();
                 if (string.IsNullOrEmpty(msg)) return;
                 string[] parts = msg.Split('|');

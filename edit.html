@@ -688,6 +688,17 @@ body.skin-light .edx-tab { background:#f1f2f5; border-color:#d5d8df; color:#555;
 body.skin-light .edx-tab.on { background:#e3efff; border-color:#7fb0ff; color:#174a85; }
 body.skin-light .edx-curve-wrap { background:#fff; border-color:#d7d9e0; }
 body.skin-light .edx-hsl-row { color:#444; }
+
+/* v2.60 拖入图片直接导入 */
+.drop-mask { position:fixed; inset:0; z-index:9000; display:none; align-items:center; justify-content:center; pointer-events:none; background:rgba(8,11,16,.52); }
+.drop-mask.on { display:flex; }
+.drop-mask .dm-card { padding:26px 42px; border-radius:14px; border:2px dashed rgba(120,180,255,.85); background:rgba(20,24,30,.80); color:#dbe8ff; text-align:center; box-shadow:0 18px 60px rgba(0,0,0,.55); }
+.drop-mask .dm-icon { font-size:34px; line-height:1; margin-bottom:10px; }
+.drop-mask .dm-t1 { font-size:15px; font-weight:600; letter-spacing:.5px; }
+.drop-mask .dm-t2 { margin-top:6px; font-size:11px; color:#8fa4bd; }
+body.skin-light .drop-mask { background:rgba(236,241,248,.55); }
+body.skin-light .drop-mask .dm-card { background:rgba(255,255,255,.94); border-color:#7fb0ea; color:#1f2d3d; box-shadow:0 18px 60px rgba(30,60,100,.22); }
+body.skin-light .drop-mask .dm-t2 { color:#6a7c90; }
 </style>
 <script src="skins/skin-core.js?v=2410"></script>
 <style>body:not(.mode-album) .top-right span[onclick="openAlbum()"]{display:none!important;}</style></head>
@@ -6581,6 +6592,79 @@ body.skin-light :is(#aiToolsSection,#aiPortraitSection) .ai-actions .ai-alt-sm,b
     list.style.height='';
     list.style.maxHeight=DEFAULT_MAX+'px';
   });
+})();
+</script>
+<div class="drop-mask" id="dropMask">
+  <div class="dm-card">
+    <div class="dm-icon">🖼</div>
+    <div class="dm-t1">松开鼠标，导入图片</div>
+    <div class="dm-t2">支持 JPG / PNG / WEBP / TIFF / RAW，可一次拖入多张或整个文件夹</div>
+  </div>
+</div>
+<script>
+// v2.60：从资源管理器把图片拖进窗口，直接导入并打开第一张。
+// 文件路径由宿主通过 CoreWebView2File 读取，这里只负责拖放交互与遮罩。
+(function(){
+  var depth = 0, hideTimer = 0;
+  function hasFiles(e){
+    var dt = e.dataTransfer;
+    if(!dt) return false;
+    var t = dt.types || [];
+    for(var i=0;i<t.length;i++) if(t[i]==='Files') return true;
+    return false;
+  }
+  function mask(on){
+    var m = document.getElementById('dropMask');
+    if(m) m.classList.toggle('on', !!on);
+  }
+  // 拖拽被 Esc 取消、或从窗口边缘拖出时，浏览器不一定补发 dragleave，
+  // 这里用 dragover 心跳兜底：1.4 秒没有新的 dragover 就收掉遮罩。
+  function heartbeat(){
+    clearTimeout(hideTimer);
+    hideTimer = setTimeout(function(){ depth = 0; mask(false); }, 1400);
+  }
+  function clearAll(){
+    clearTimeout(hideTimer);
+    depth = 0; mask(false);
+  }
+  window.addEventListener('dragenter', function(e){
+    if(!hasFiles(e)) return;
+    e.preventDefault(); e.stopPropagation();
+    depth++; mask(true); heartbeat();
+  }, true);
+  window.addEventListener('dragover', function(e){
+    if(!hasFiles(e)) return;
+    e.preventDefault(); e.stopPropagation();
+    try { e.dataTransfer.dropEffect = 'copy'; } catch(err){}
+    heartbeat();
+  }, true);
+  window.addEventListener('dragleave', function(e){
+    if(!hasFiles(e)) return;
+    e.preventDefault(); e.stopPropagation();
+    depth = Math.max(0, depth - 1);
+    if(depth === 0) { clearTimeout(hideTimer); mask(false); }
+  }, true);
+  window.addEventListener('drop', function(e){
+    if(!hasFiles(e)) return;
+    e.preventDefault(); e.stopPropagation();
+    clearAll();
+    var list = e.dataTransfer.files;
+    if(!list || !list.length) return;
+    var files = [];
+    for(var i=0;i<list.length;i++) files.push(list[i]);
+    var wv = window.chrome && chrome.webview ? chrome.webview : null;
+    if(!wv || typeof wv.postMessageWithAdditionalObjects !== 'function'){
+      toastMsg('当前 WebView2 运行时不支持拖入导入，请先更新 WebView2');
+      return;
+    }
+    toastMsg('正在导入 ' + files.length + ' 个文件…');
+    try { wv.postMessageWithAdditionalObjects('dropfiles|' + files.length, files); }
+    catch(err){ toastMsg('拖入导入失败：' + err); }
+  }, true);
+  // 拖到窗口外松手、或拖拽被系统取消时，遮罩必须消失
+  window.addEventListener('dragend', clearAll, true);
+  window.addEventListener('blur', clearAll);
+  document.addEventListener('mouseleave', function(){ if(depth === 0) mask(false); });
 })();
 </script>
 </body></html>

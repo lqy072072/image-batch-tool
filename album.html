@@ -582,8 +582,15 @@ body.skin-light .alb-day-h:hover { background:#eaeaf0; color:#111; }
 .alb-view { position:fixed; inset:0; background:rgba(0,0,0,.92); z-index:950; display:none; flex-direction:column; }
 .alb-view .alb-titlebar { background:#2b2b2b; }
 .alb-view-body { flex:1; display:flex; min-height:0; }
-.alb-view-main { flex:1; display:flex; align-items:center; justify-content:center; overflow:hidden; }
-.alb-view-main img { max-width:100%; max-height:100%; object-fit:contain; }
+.alb-view-main { flex:1; display:flex; align-items:center; justify-content:center; overflow:hidden; position:relative; }
+.alb-view-main img { max-width:100%; max-height:100%; object-fit:contain; transform-origin:center center; -webkit-user-drag:none; user-select:none; will-change:transform; }
+.alb-view-main.can-pan img { cursor:grab; }
+.alb-view-main.panning img { cursor:grabbing; }
+.alb-vzoom { position:absolute; left:14px; bottom:12px; display:none; align-items:center; gap:8px; padding:5px 11px; border-radius:14px; background:rgba(0,0,0,.62); border:1px solid rgba(255,255,255,.16); color:#cfe0f5; font-size:11px; letter-spacing:.3px; pointer-events:none; z-index:5; }
+.alb-vzoom.on { display:flex; }
+.alb-vzoom b { color:#fff; font-weight:600; }
+body.skin-light .alb-vzoom { background:rgba(255,255,255,.9); border-color:#d6e0ee; color:#4a5b70; }
+body.skin-light .alb-vzoom b { color:#1f2d3d; }
 .alb-view-video { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; }
 .alb-view-video video { max-width:76vw; max-height:82vh; background:#000; border-radius:6px; }
 .alb-vhint { color:#aaa; font-size:11px; }
@@ -1345,8 +1352,9 @@ window.addEventListener('mouseup', function(e) {
     <div class="top-right"><span class="skin-trigger" onclick="toggleSkinMenu(event,this)">◐ 皮肤 <b style="font-weight:400;opacity:.65">▾</b></span></div>
   </div>
   <div class="alb-view-body">
-    <div class="alb-view-main">
-      <img id="albViewImg" src="" alt="">
+    <div class="alb-view-main" id="albViewMain">
+      <img id="albViewImg" src="" alt="" draggable="false">
+      <div class="alb-vzoom" id="albVZoom"><span>🔍</span><b id="albVZoomPct">100%</b><span>滚轮缩放 · 左键拖动 · 双击复位</span></div>
       <div class="alb-view-video" id="albViewVideoBox" style="display:none">
         <video id="albViewVideo" controls playsinline onplaying="albLivePlaying()" onended="albLiveStop()" onerror="albLiveError()"></video>
         <div class="alb-vhint" id="albVHint"></div>
@@ -5150,12 +5158,105 @@ function albRequestTags(p){
   if(!p) return;
   post('albtags|'+encodeURIComponent(p));
 }
+// v2.60 大图查看：滚轮以光标为中心缩放，左键按住拖动，双击复位。
+// 只用 transform，不改 img 的布局尺寸，所以不影响侧栏和 INFO 面板。
+const _albV = { zoom:1, x:0, y:0, drag:false, sx:0, sy:0, ox:0, oy:0, raf:0 };
+function albVMain(){ return document.getElementById('albViewMain'); }
+function albVImg(){ return document.getElementById('albViewImg'); }
+function albVApply(){
+  const img=albVImg(), main=albVMain();
+  if(!img || !main) return;
+  if(_albV.zoom<=1.001){ _albV.zoom=1; _albV.x=0; _albV.y=0; }
+  const z=_albV.zoom;
+  img.style.transform = z===1 ? '' : ('translate3d('+_albV.x.toFixed(2)+'px,'+_albV.y.toFixed(2)+'px,0) scale('+z.toFixed(4)+')');
+  main.classList.toggle('can-pan', z>1.001);
+  const badge=document.getElementById('albVZoom');
+  const pct=document.getElementById('albVZoomPct');
+  if(badge) badge.classList.toggle('on', z>1.001);
+  if(pct) pct.textContent=Math.round(z*100)+'%';
+}
+function albVClamp(){
+  const img=albVImg(), main=albVMain();
+  if(!img || !main) return;
+  const r=main.getBoundingClientRect();
+  const w=img.offsetWidth*_albV.zoom, h=img.offsetHeight*_albV.zoom;
+  const mx=Math.max(0,(w-r.width)/2), my=Math.max(0,(h-r.height)/2);
+  _albV.x=Math.max(-mx, Math.min(mx, _albV.x));
+  _albV.y=Math.max(-my, Math.min(my, _albV.y));
+}
+function albVReset(){
+  _albV.zoom=1; _albV.x=0; _albV.y=0; _albV.drag=false;
+  const img=albVImg();
+  if(img) img.style.transform='';
+  const main=albVMain();
+  if(main){ main.classList.remove('can-pan'); main.classList.remove('panning'); }
+  const badge=document.getElementById('albVZoom');
+  if(badge) badge.classList.remove('on');
+  const pct=document.getElementById('albVZoomPct');
+  if(pct) pct.textContent='100%';
+}
+function albVWheel(e){
+  const img=albVImg();
+  if(!img || img.style.display==='none') return;
+  e.preventDefault();
+  const main=albVMain(); if(!main) return;
+  const r=main.getBoundingClientRect();
+  const px=e.clientX-(r.left+r.width/2), py=e.clientY-(r.top+r.height/2);
+  const old=_albV.zoom;
+  const factor=e.deltaY<0 ? 1.18 : 1/1.18;
+  let nz=old*factor;
+  if(nz>8) nz=8;
+  if(nz<1) nz=1;
+  if(Math.abs(nz-1)<0.02) nz=1;
+  if(Math.abs(nz-old)<0.0001) return;
+  const k=nz/old;
+  // 让光标下的图像点保持不动
+  _albV.x=px-(px-_albV.x)*k;
+  _albV.y=py-(py-_albV.y)*k;
+  _albV.zoom=nz;
+  albVClamp(); albVApply();
+}
+function albVPanMove(e){
+  if(!_albV.drag) return;
+  _albV.x=_albV.ox+(e.clientX-_albV.sx);
+  _albV.y=_albV.oy+(e.clientY-_albV.sy);
+  albVClamp(); albVApply();
+}
+function albVPanEnd(){
+  if(!_albV.drag) return;
+  _albV.drag=false;
+  const main=albVMain(); if(main) main.classList.remove('panning');
+  window.removeEventListener('mousemove', albVPanMove);
+  window.removeEventListener('mouseup', albVPanEnd);
+}
+(function(){
+  const main=albVMain();
+  if(!main) return;
+  main.addEventListener('wheel', albVWheel, {passive:false});
+  main.addEventListener('mousedown', function(e){
+    if(e.button!==0 || _albV.zoom<=1.001) return;
+    const img=albVImg();
+    if(!img || img.style.display==='none') return;
+    e.preventDefault();
+    _albV.drag=true; _albV.sx=e.clientX; _albV.sy=e.clientY;
+    _albV.ox=_albV.x; _albV.oy=_albV.y;
+    main.classList.add('panning');
+    window.addEventListener('mousemove', albVPanMove);
+    window.addEventListener('mouseup', albVPanEnd);
+  });
+  main.addEventListener('dblclick', function(e){
+    if(_albV.zoom<=1.001) return;
+    e.preventDefault();
+    albVReset();
+  });
+})();
 function albOpenPath(p){
   window._alb.viewerPath=p;
   window._alb.viewerData=null;
   albLiveReset();
   const v=document.getElementById('albView');
   iosShow(v, 'flex');
+  albVReset();
   const img=document.getElementById('albViewImg'); const box=document.getElementById('albViewVideoBox');
   img.style.display='block'; box.style.display='none';
   const th=window._alb.thumbs[p]; if(th) img.src=th;
@@ -5164,6 +5265,7 @@ function albOpenPath(p){
 function closeAlbView(){
   const v=document.getElementById('albView');
   albLiveReset();
+  albVReset();
   window._alb.viewerData=null;
   window._alb.viewerPath=null;
   iosHide(v);
@@ -5219,6 +5321,7 @@ function albSetAddr(p,addr){
   if(el) el.textContent=addr||'（未能解析地址，可联网后重试）';
 }
 function albShowViewer(m){
+  albVReset();
   const img=document.getElementById('albViewImg');
   const box=document.getElementById('albViewVideoBox');
   const vid=document.getElementById('albViewVideo');
