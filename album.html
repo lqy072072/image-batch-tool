@@ -1166,7 +1166,7 @@ window.addEventListener('mouseup', function(e) {
       <div class="dup-bar" style="flex:0 0 120px;margin:0"><div id="dupBarFill"></div></div>
       <span style="font-size:11px;color:#9a9a9a;min-width:52px" id="dupStat">未扫描</span>
       <span style="flex:1"></span>
-      <button class="mini-btn" onclick="dupSelectAll(true)">全选多余</button>
+      <button class="mini-btn" onclick="dupSelectAll(true)" title="包含完全重复和相似重复组；相似组可能只是构图/曝光不同，请确认后再移入回收站">全选多余</button>
       <button class="mini-btn" onclick="dupSelectAll(false)">全不选</button>
       <span style="font-size:11px;color:#9a9a9a" id="dupSelInfo">已选 0 张</span>
       <button class="mini-btn" style="background:#b33;color:#fff;border-color:#c44" onclick="dupMoveSelected()">移入回收站</button>
@@ -2320,7 +2320,10 @@ if (window.chrome && chrome.webview) {
       if (list) list.innerHTML = '';
       for (let gi=0; gi<window._dupGroups.length; gi++) {
         const g = window._dupGroups[gi].items || [];
-        for (let k=1; k<g.length; k++) window._dupSel[g[k].p] = true;
+        // 只默认勾选组内字节完全一致的项；相似项保留给用户判断。
+        for (let k=1; k<g.length; k++) {
+          if (g[k].x === 1 || window._dupGroups[gi].k === 'exact') window._dupSel[g[k].p] = true;
+        }
       }
       const sub = document.getElementById('dupHeadSub');
       if (sub) sub.textContent = (m.total||0) + ' 组 · 已分析 ' + (m.files||0) + ' 张';
@@ -2654,6 +2657,7 @@ if (window.chrome && chrome.webview) {
       window._alb.pageLoading = false;
       window._alb.vDirty = true;
       const A2 = window._alb;
+      A2.autoTarget = Math.max(A2.autoTarget || 0, A2.total || 0);
       // 全量加载阶段只维护数据，界面用虚拟滚动窗口；普通分页才增量追加。
       if (A2.fullLoading || A2.dataLoaded) {
         if (!albVirtualRender() && A2.tab !== 'map' && !(A2.tab === 'person' && A2.person < 0)) albRender();
@@ -2729,19 +2733,42 @@ if (window.chrome && chrome.webview) {
       if (footP) albUpdateFootInfo();
     } else if (m.type === 'albthumb') {
       const th=m.u || m.t || '';
+      if(window._alb.thumbReq) delete window._alb.thumbReq[m.p];
+      if(m.fail){ if(!window._alb.thumbFail) window._alb.thumbFail={}; window._alb.thumbFail[m.p]=1; }
       if(th){
         window._alb.thumbs[m.p] = th;
         albFillThumb(m.p, th);
       } else {
         delete window._alb.thumbs[m.p];
+        if(!window._alb.thumbFail) window._alb.thumbFail={};
+        window._alb.thumbFail[m.p]=1;
       }
       document.querySelectorAll('.bin-thumb').forEach(function(el){
         if(el.getAttribute('data-sp') === m.p && th){ el.style.backgroundImage='url('+th+')'; el.textContent=''; }
       });
       window._alb.thumbActive = Math.max(0, (window._alb.thumbActive||0) - 1);
       albPumpThumbs();
+      // 一轮请求结束后补一次可视区，避免滚动后最后几格因为正在请求而被跳过
+      setTimeout(function(){ if(window._alb && !window._alb.thumbQueue.length) albPrioritizeVisible(); }, 0);
     } else if (m.type === 'albview') {
       albShowViewer(m);
+    } else if (m.type === 'albviewdata') {
+      const A = window._alb;
+      if(!A || A.viewerPath !== m.p) return;
+      const u = m.pu || m.data || '';
+      if(!u) return;
+      const img = document.getElementById('albViewImg');
+      if(img){ img.style.display='block'; img.src=u; }
+      if(A.viewerData){
+        A.viewerData.data = u;
+        A.viewerData.pending = 0;
+        if(m.w) A.viewerData.w = m.w;
+        if(m.h) A.viewerData.h = m.h;
+        if(!A.viewerData.pu) A.viewerData.pu = m.pu || '';
+      }
+      const hint = document.getElementById('albVHint');
+      if(hint && A.viewerData && A.viewerData.t==='raw') hint.textContent='RAW 预览（使用文件内嵌预览图，非原始像素解码）';
+      else if(hint && A.viewerData && A.viewerData.t==='photo') hint.textContent='';
     } else if (m.type === 'albtags') {
       const A = window._alb;
       if (A.viewerPath === m.p) albRenderTags(m.tags || [], m.status || '');
@@ -3057,7 +3084,8 @@ function renderDupGroups(){
   let html="";
   for(let gi=0;gi<gs.length;gi++){
     const g=gs[gi].items||[];
-    html+='<div class="dup-group"><div class="dup-group-h"><span>第 '+(gi+1)+' 组 · '+g.length+' 张</span><span>组内按分辨率排序，第 1 张默认保留</span></div><div class="dup-cells">';
+    const kind=gs[gi].k==='exact'?'完全重复':'相似重复 · 默认不勾选';
+    html+='<div class="dup-group"><div class="dup-group-h"><span>第 '+(gi+1)+' 组 · '+g.length+' 张 <span style="color:'+(gs[gi].k==='exact'?'#7fb0ff':'#c9a227')+'">'+kind+'</span></span><span>组内按分辨率排序，第 1 张默认保留</span></div><div class="dup-cells">';
     for(let k=0;k<g.length;k++){
       const it=g[k]; const ck=!!window._dupSel[it.p];
       const dt=window._dupThumbs&&window._dupThumbs[it.p];
@@ -3065,6 +3093,7 @@ function renderDupGroups(){
         + (dt?'<img src="'+dt+'" onclick="dupOpenLight('+gi+','+k+')" title="点击放大对比">':'<div class="ph" onclick="dupOpenLight('+gi+','+k+')">载入中…</div>')
         + '<div class="nm" title="'+escHtml(it.n)+'">'+escHtml(it.n)+'</div>'
         + '<div class="mt">'+(it.w?it.w+"×"+it.h:"—")+' · '+fmtSize(it.s)+'</div>'
+        + (k>0&&it.x===1?'<div class="mt" style="color:#7fb0ff">与保留项完全一致</div>':'')
         + ((it.c&&it.c.length)?'<div class="mt" style="color:#7fb0ff" title="'+escHtml(it.c.join(", "))+'">实况：'+escHtml(it.c.join(", "))+'</div>':'')
         + (it.d===0?'<div class="mt" style="color:#c9a227">无解码器 · 仅精确判重</div>':'')
         + '<label><input type="checkbox" data-p="'+escHtml(it.p)+'" '+(ck?"checked":"")+' onchange="dupToggle(this)"> 移入回收站'+(k===0?'（保留项）':'')+'</label>'
@@ -3199,7 +3228,7 @@ document.addEventListener("keydown",function(e){
   },{passive:false});
 })();
 // ==================== 相册 UI ====================
-window._alb = {root:'',roots:[],items:[],byPath:{},thumbs:{},cellMap:{},thumbQueue:[],thumbActive:0,tab:'all',sel:false,selSet:{},viewerPath:null,viewerData:null,viewerLivePlaying:false,loading:true,total:0,scanItems:0,scanDone:0,scanTotal:0,scanPaused:false,scanRunning:false,allPaths:null,selAllActive:false,selAllWant:false,selAllPending:false,map:null,layer:null,leafletLoading:false,lastDraw:0,faces:null,faceBusy:false,facePaused:false,faceDone:0,faceTotal:0,person:-1,device:'',timeSort:false,collapsed:{},autoPreload:false,autoTarget:0,autoTimer:null,fullLoading:false,dataLoaded:false,virtualActive:false,vSpace:null,vList:null,vDirty:true,vRaf:0,vCols:0,vCw:150,vRowH:160,pageOff:0,virtualFallback:false,searchMode:false,search:'',searchTotal:0,searchTimer:null,mapFocus:null,mapMarkers:[],aiReady:false,aiIndexing:false,aiPaused:false,aiDone:0,aiTotal:0,aiCount:0,aiOcr:false,aiObj:false,aiPerf:'mid',aiPending:false,aiResults:null,aiResultsQ:'',aiError:'',searchTagOnly:'',meta:{items:{},albums:[],searches:[],saved:[],people:{names:{},hidden:{}}},folders:[],treeOpen:false,folderRoot:'',folderPath:'',albumId:'',albumOpen:false,favOnly:false,minRating:0,savedSearches:[],searchHistory:[],personShowHidden:false,importKind:'',importPath:''};
+window._alb = {root:'',roots:[],items:[],byPath:{},thumbs:{},thumbReq:{},thumbFail:{},cellMap:{},thumbQueue:[],thumbActive:0,tab:'all',sel:false,selSet:{},viewerPath:null,viewerData:null,viewerLivePlaying:false,loading:true,total:0,scanItems:0,scanDone:0,scanTotal:0,scanPaused:false,scanRunning:false,allPaths:null,selAllActive:false,selAllWant:false,selAllPending:false,map:null,layer:null,leafletLoading:false,lastDraw:0,faces:null,faceBusy:false,facePaused:false,faceDone:0,faceTotal:0,person:-1,device:'',timeSort:false,collapsed:{},autoPreload:false,autoTarget:0,autoTimer:null,fullLoading:false,dataLoaded:false,virtualActive:false,vSpace:null,vList:null,vDirty:true,vRaf:0,vCols:0,vCw:150,vRowH:160,pageOff:0,virtualFallback:false,searchMode:false,search:'',searchTotal:0,searchTimer:null,mapFocus:null,mapMarkers:[],aiReady:false,aiIndexing:false,aiPaused:false,aiDone:0,aiTotal:0,aiCount:0,aiOcr:false,aiObj:false,aiPerf:'mid',aiPending:false,aiResults:null,aiResultsQ:'',aiError:'',searchTagOnly:'',meta:{items:{},albums:[],searches:[],saved:[],people:{names:{},hidden:{}}},folders:[],treeOpen:false,folderRoot:'',folderPath:'',albumId:'',albumOpen:false,favOnly:false,minRating:0,savedSearches:[],searchHistory:[],personShowHidden:false,importKind:'',importPath:''};
 
 function toastMsg(msg){ const sb=document.getElementById('statusBox'); if(sb){ sb.textContent=msg; sb.style.color='#ffd479'; } }
 function escAttr(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
@@ -4258,6 +4287,7 @@ function albQueuePartial(items){
   const A=window._alb;
   if(!A.renderQ) A.renderQ=[];
   if(!A.cellMap) A.cellMap={};
+  if(!A.thumbReq) A.thumbReq={};
   for(let i=0;i<items.length;i++) A.renderQ.push(items[i]);
   if(A.renderScheduled) return;
   A.renderScheduled=true;
@@ -4276,7 +4306,7 @@ function albQueuePartial(items){
       const p=el && el.getAttribute ? el.getAttribute('data-p') : '';
       if(p) A.cellMap[p]=el;
     }
-    for(let k=0;k<chunk.length;k++) if(!A.thumbs[chunk[k].p]) A.thumbQueue.push(chunk[k].p);
+    for(let k=0;k<chunk.length;k++) if(!A.thumbs[chunk[k].p] && !A.thumbReq[chunk[k].p] && A.thumbQueue.length<2000) A.thumbQueue.push(chunk[k].p);
     albPumpThumbs();
     if(A.renderQ.length){ A.renderScheduled=true; requestAnimationFrame(step); }
   };
@@ -4467,8 +4497,11 @@ function albVirtualRender(){
   space.style.height=layout.total+'px';
   const st=grid.scrollTop||0;
   const buff=rowH*2;
+  // 页面刚切到虚拟滚动时 grid 可能还没完成 flex 布局，clientHeight 会短暂等于内容总高，
+  // 结果一次渲染上千张。用窗口高度封顶，保证只创建可视区附近的格子。
+  const vh=Math.max(200, Math.min(grid.clientHeight||0, window.innerHeight||900));
   const first=albVirtualFindFirst(layout.blocks, st-padT-buff);
-  const after=albVirtualFindFirst(layout.blocks, st+grid.clientHeight-padT+buff);
+  const after=albVirtualFindFirst(layout.blocks, st+vh-padT+buff);
   const last=Math.min(layout.blocks.length-1, Math.max(first, after-1));
   let html='';
   for(let bi=first;bi<=last;bi++){
@@ -4531,7 +4564,9 @@ function albRender(){
   if(A0) albUpdateFaceStatus();
   if(A0) A0.vDirty=true;
   if(A0 && A0.tab!=='map' && grid.style.display==='none') grid.style.display='flex';
-  if(A0 && (A0.dataLoaded || A0.fullLoading) && albCanVirtual() && albVirtualRender()) return;
+  if(A0 && albCanVirtual() && (A0.dataLoaded || A0.fullLoading || (A0.items && A0.items.length > 600))) {
+    if(albVirtualRender()) return;
+  }
   if(A0){ A0.virtualActive=false; A0.vSpace=null; }
   window._alb.renderQ=[]; window._alb.renderScheduled=false;
   const mapEl=document.getElementById('albMap'), empty=document.getElementById('albEmpty');
@@ -4610,7 +4645,8 @@ function albRender(){
       for(let ci2=0; ci2<cs.length; ci2++) cs[ci2].style.animationDelay='';
     }, 340);
   }
-  for(let k=0;k<list.length;k++) if(!window._alb.thumbs[list[k].p]) window._alb.thumbQueue.push(list[k].p);
+  if(!window._alb.thumbReq) window._alb.thumbReq={};
+  for(let k=0;k<list.length;k++) if(!window._alb.thumbs[list[k].p] && !window._alb.thumbReq[list[k].p] && window._alb.thumbQueue.length<2000) window._alb.thumbQueue.push(list[k].p);
   albPumpThumbs();
   albUpdateFootInfo();
   albSyncSelAllBtn();
@@ -4620,12 +4656,26 @@ function albPumpThumbs(){
   const A=window._alb;
   if(!A) return;
   if(!A.thumbActive) A.thumbActive=0;
+  if(!A.thumbReq) A.thumbReq={};
+  if(!A.thumbFail) A.thumbFail={};
   const MAX=4;
+  // 个别请求如果因为页面重载/文件被占用没有回包，不能让 4 个并发位永久卡死
+  const now=Date.now();
+  for(const rp in A.thumbReq){
+    if(now - A.thumbReq[rp] >= 15000){ delete A.thumbReq[rp]; A.thumbActive=Math.max(0, A.thumbActive-1); }
+  }
   while(A.thumbQueue.length && A.thumbActive<MAX){
     const p=A.thumbQueue.shift();
-    if(A.thumbs[p]) continue;
+    if(A.thumbs[p] || A.thumbFail[p]) continue;
+    const t=A.thumbReq[p];
+    if(t && (Date.now()-t)<15000) continue;   // 同一张正在请求，不重复排队
+    A.thumbReq[p]=Date.now();
     A.thumbActive++;
     post('albthumb|'+p);
+  }
+  // 空闲时再补一次可视区：虚拟滚动重建格子时，最后几格可能刚好在等前一批回包而被跳过
+  if(!A.thumbQueue.length && A.thumbActive===0 && !A.thumbPriTimer){
+    A.thumbPriTimer=setTimeout(function(){ A.thumbPriTimer=0; albPrioritizeVisible(); }, 120);
   }
 }
 
@@ -4640,7 +4690,7 @@ function albPrioritizeVisible(){
     const r=cells[i].getBoundingClientRect();
     if(r.bottom<gr.top-180 || r.top>gr.bottom+240) continue;
     const p=cells[i].getAttribute('data-p');
-    if(!p || A.thumbs[p] || set[p]) continue;
+    if(!p || A.thumbs[p] || A.thumbReq[p] || (A.thumbFail && A.thumbFail[p]) || set[p]) continue;
     set[p]=1; vis.push(p);
   }
   if(!vis.length) return;
@@ -5335,6 +5385,7 @@ function albShowViewer(m){
   document.getElementById('albVInfo').textContent=info.filter(Boolean).join('　·　');
   const ex=document.getElementById('albVExif'); if(ex) ex.innerHTML=albExifHtml(m);
   window._alb.viewerPath=m.p;
+  if(m.pu && !m.data) m.data=m.pu;   // 磁盘预览缓存命中：统一按 data 处理
   window._alb.viewerData=m;
   window._alb.viewerLivePlaying=false;
   albRenderTags([], 'loading');
@@ -5349,18 +5400,23 @@ function albShowViewer(m){
     if(m.data){ /* 首帧由 <video> 自己解码 */ }
   } else {
     img.style.display='block'; box.style.display='none';
+    const th=window._alb.thumbs[m.p]||'';
     if(m.t==='gif' && m.gu) img.src=m.gu;
+    else if(m.pu) img.src=m.pu;
     else if(m.data) img.src=m.data;
+    else if(th) img.src=th;           // 预览后台生成时先用网格缩略图占位，避免白屏
     else img.src='';
     if(m.t==='gif'){
       if(hint) hint.textContent=m.gu?'GIF 动图，正在循环播放':'GIF 动图预览（当前只能显示首帧）';
     } else if(m.t==='raw'){
-      if(hint) hint.textContent=m.data?'RAW 预览（使用文件内嵌预览图，非原始像素解码）':'RAW 预览不可用（系统缺少该相机的 RAW 解码器）';
+      if(hint) hint.textContent=(m.data||m.pu)?'RAW 预览（使用文件内嵌预览图，非原始像素解码）':(m.pending?'正在生成 RAW 预览…':'RAW 预览不可用（系统缺少该相机的 RAW 解码器）');
     } else if(m.t==='live' && m.lv){
       if(liveBtn) liveBtn.style.display='block';
       if(hint) hint.textContent='点击「播放实况」播放这张照片的动态部分';
     } else if(m.t==='live' && hint){
       hint.textContent='未找到同名的实况视频伴生文件';
+    } else if(hint && m.pending){
+      hint.textContent='正在生成高清预览…';
     }
   }
 }
@@ -5465,7 +5521,8 @@ function albExternalRename(items){
     if(m.u) A.thumbs[newP]=m.u;
     else if(A.byPath[newP]){
       delete A.thumbs[newP];
-      if(A.thumbQueue) A.thumbQueue.push(newP);
+      if(A.thumbReq) delete A.thumbReq[newP];
+      if(A.thumbQueue && A.thumbQueue.length<2000) A.thumbQueue.push(newP);
     }
     if(A.thumbQueue && A.thumbQueue.length)
       A.thumbQueue=A.thumbQueue.filter(function(p){ return p!==oldP; });

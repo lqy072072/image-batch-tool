@@ -177,7 +177,7 @@
     <div class="dup-bar" style="flex:0 0 100px;margin:0"><div id="dupBarFill"></div></div>
     <span style="font-size:11px;color:#9a9a9a;min-width:52px" id="dupStat">未扫描</span>
     <span style="flex:1"></span>
-    <button class="mini-btn" onclick="dupSelectAll(true)">全选多余</button>
+    <button class="mini-btn" onclick="dupSelectAll(true)" title="包含完全重复和相似重复组；相似组可能只是构图/曝光不同，请确认后再移入回收站">全选多余</button>
     <button class="mini-btn" onclick="dupSelectAll(false)">全不选</button>
     <span style="font-size:11px;color:#9a9a9a" id="dupSelInfo">已选 0 张</span>
     <button class="mini-btn" style="background:#b33;color:#fff;border-color:#c44" onclick="dupMoveSelected()">移入回收站</button>
@@ -239,7 +239,10 @@ function dupApplyRule(resetSel){
     for(let i=0;i<gs.length;i++){
       const g=gs[i].items||[];
       if(window._dupIgnored[dupGroupKey(gs[i])] && !window._dupShowIgnored) continue;
-      for(let k=1;k<g.length;k++){ window._dupSel[g[k].p]=true; window._dupUserSel[g[k].p]=true; }
+      // 只有“完全一致”的项默认勾选；相似重复可能有构图/曝光差异，默认交给用户自己判断。
+      for(let k=1;k<g.length;k++){
+        if(g[k].x===1 || gs[i].k==="exact"){ window._dupSel[g[k].p]=true; window._dupUserSel[g[k].p]=true; }
+      }
     }
     dupUpdateSelInfo();
   }
@@ -300,7 +303,7 @@ function renderDupGroups(){
   for(let vi=0;vi<visible.length;vi++){
     const g=visible[vi], gi=gs.indexOf(g), g2=g.items||[];
     const kind=g.k==="exact"?"完全重复":"相似重复";
-    const extra=g.k==="exact"?"哈希一致":"差异 "+Number(g.sim||0)+"/64";
+    const extra=g.k==="exact"?"哈希一致":"差异 "+Number(g.sim||0)+"/64（默认不勾选）";
     html+='<div class="dup-group"><div class="dup-group-h"><span>第 '+(vi+1)+' 组 · '+g2.length+' 张 <span class="dup-kind'+(g.k==="exact"?"":" sim")+'">'+kind+' · '+extra+'</span></span><span>第 1 张按当前规则保留<button class="dup-ignore" onclick="dupIgnoreGroup('+gi+')">'+(window._dupIgnored&&window._dupIgnored[dupGroupKey(g)]?'取消忽略':'忽略本组')+'</button></span></div><div class="dup-cells">';
     for(let k=0;k<g2.length;k++){
       const it=g2[k]; const ck=!!window._dupSel[it.p];
@@ -311,6 +314,7 @@ function renderDupGroups(){
         + '<div class="nm" title="'+escHtml(it.n)+'">'+escHtml(it.n)+'</div>'
         + '<div class="fd" title="所在文件夹：'+escHtml(folder||it.p)+'">'+escHtml(folder||"—")+'</div>'
         + '<div class="mt">'+(it.w?it.w+"×"+it.h:"—")+' · '+fmtSize(it.s)+'</div>'
+        + (k>0&&it.x===1?'<div class="mt" style="color:#7fb0ff">与保留项完全一致</div>':'')
         + '<div class="mk">'+(it.m&&it.m.f?'★ 收藏 · ':'')+(it.m&&it.m.r?'评分 '+it.m.r+'/5':'')+'</div>'
         + ((it.c&&it.c.length)?'<div class="mt" style="color:#7fb0ff" title="'+escHtml(it.c.join(", "))+'">实况：'+escHtml(it.c.join(", "))+'</div>':'')
         + (it.d===0?'<div class="mt" style="color:#c9a227">无解码器 · 仅精确判重</div>':'')
@@ -460,7 +464,7 @@ function handleMessage(m){
       for(let k=0;k<g.length;k++){
         const p=g[k].p; valid[p]=1;
         if(Object.prototype.hasOwnProperty.call(window._dupUserSel,p)) window._dupSel[p]=!!window._dupUserSel[p];
-        else window._dupSel[p]=(k>0);
+        else window._dupSel[p]=(k>0 && (g[k].x===1 || window._dupGroups[gi].k==="exact"));
       }
     }
     for(const p in window._dupSel){ if(!valid[p]) delete window._dupSel[p]; }

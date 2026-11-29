@@ -2854,6 +2854,10 @@ namespace ImageBatchTool
                         web.CoreWebView2.SetVirtualHostNameToFolderMapping(
                             "thumb.local", thumbDir, CoreWebView2HostResourceAccessKind.Allow);
                         thumbHostReady = true;
+                        string previewDir = AlbViewDir();
+                        web.CoreWebView2.SetVirtualHostNameToFolderMapping(
+                            "preview.local", previewDir, CoreWebView2HostResourceAccessKind.Allow);
+                        previewHostReady = true;
                     }
                     catch (Exception ex) { Log("缩略图虚拟站点创建失败: " + ex.Message); }
                 }
@@ -5287,6 +5291,23 @@ namespace ImageBatchTool
                 return new Bitmap(im);
         }
 
+        // 用已读入的文件头解析宽高：扫描时与 EXIF 共用一次读取，避免同一文件反复打开。
+        static bool AlbTryImageSizeBuf(byte[] buf, out int w, out int h)
+        {
+            w = 0; h = 0;
+            try
+            {
+                if (buf == null || buf.Length == 0) return false;
+                using (var ms = new MemoryStream(buf, 0, buf.Length, false, true))
+                using (var im = Image.FromStream(ms, false, false))
+                {
+                    w = im.Width; h = im.Height;
+                }
+                return w > 0 && h > 0;
+            }
+            catch { return false; }
+        }
+
         // 扫描阶段只读图片头拿宽高，避免为了尺寸把整张图解码成 Bitmap。
         static bool AlbTryImageSize(string path, out int w, out int h)
         {
@@ -5462,6 +5483,18 @@ namespace ImageBatchTool
                     int hd = Hamming(a.hash, b.hash); if (hd < minDist) minDist = hd;
                 }
                 if (g.Count > 1 && minDist == 64) minDist = 0;
+                // 组内可能同时混有“完全一致”和“相似”的照片。逐项标出与组内其他照片
+                // 字节一致（sha+size 相同）的项，界面只默认勾选这些，相似项交给用户判断。
+                var shaCount = new Dictionary<string, int>(StringComparer.Ordinal);
+                for (int q = 0; q < g.Count; q++)
+                {
+                    var x0 = list[g[q]];
+                    if (string.IsNullOrEmpty(x0.sha)) continue;
+                    string sk = x0.sha + "|" + x0.size;
+                    int c0;
+                    shaCount.TryGetValue(sk, out c0);
+                    shaCount[sk] = c0 + 1;
+                }
                 jsb.Append("{\"k\":").Append(JsonStr(exactGroup ? "exact" : "similar"))
                    .Append(",\"sim\":").Append(minDist).Append(",\"items\":[");
                 for (int k = 0; k < g.Count; k++)
@@ -5483,6 +5516,8 @@ namespace ImageBatchTool
                     }
                     var md = albMeta == null ? null : albMeta.GetItem(it.path);
                     string metaJson = md == null ? "{}" : new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(md);
+                    int dupCount = 0;
+                    if (!string.IsNullOrEmpty(it.sha)) shaCount.TryGetValue(it.sha + "|" + it.size, out dupCount);
                     jsb.Append("{\"p\":").Append(JsonStr(it.path))
                       .Append(",\"n\":").Append(JsonStr(Path.GetFileName(it.path)))
                       .Append(",\"s\":").Append(it.size)
@@ -5490,6 +5525,7 @@ namespace ImageBatchTool
                       .Append(",\"fp\":").Append(JsonStr(Path.GetDirectoryName(it.path) ?? ""))
                       .Append(",\"w\":").Append(it.w)
                       .Append(",\"h\":").Append(it.h)
+                      .Append(",\"x\":").Append(dupCount > 1 ? "1" : "0")
                       .Append(",\"d\":").Append(it.decoded ? "1" : "0")
                       .Append(",\"c\":").Append(compsJson)
                       .Append(",\"m\":").Append(metaJson)
@@ -5861,12 +5897,25 @@ namespace ImageBatchTool
                 // JPEG/TIFF 的 EXIF 基本都在前 128KB；HEIC 给 512KB 首读，只有确实找不到才扩大到 12MB。
                 int head = (ext == ".heic" || ext == ".heif") ? 512 * 1024 : 128 * 1024;
                 byte[] buf = AlbReadPrefix(path, head);
-                int tiff = ExifFindBlock(buf);
-                if (tiff < 0 && (ext == ".heic" || ext == ".heif" || ext == ".png" || ext == ".tif" || ext == ".tiff"))
+                if (ExifParse(buf, out meta)) return true;
+                if (ext == ".heic" || ext == ".heif" || ext == ".png" || ext == ".tif" || ext == ".tiff")
                 {
+                    meta = new ExifMeta();
                     buf = AlbReadPrefix(path, 12 * 1024 * 1024);
-                    tiff = ExifFindBlock(buf);
+                    return ExifParse(buf, out meta);
                 }
+                return false;
+            }
+            catch { return false; }
+        }
+
+        // 从已经读入的文件头解析 EXIF；扫描新文件时与宽高解析共用同一次读取，少读一遍磁盘。
+        bool ExifParse(byte[] buf, out ExifMeta meta)
+        {
+            meta = new ExifMeta();
+            try
+            {
+                int tiff = ExifFindBlock(buf);
                 if (tiff < 0 || tiff + 8 >= buf.Length) return false;
                 bool le = buf[tiff] == 0x49 && buf[tiff + 1] == 0x49;
                 if (!le && !(buf[tiff] == 0x4D && buf[tiff + 1] == 0x4D)) return false;
@@ -6664,8 +6713,17 @@ namespace ImageBatchTool
             {
                 try
                 {
-                    foreach (var it in albItems)
-                        if (string.Equals(it.path, path, StringComparison.OrdinalIgnoreCase)) { w = it.w; h = it.h; break; }
+                    // 用扫描索引 O(1) 取原始宽高；以前每张缩略图都要线性遍历整个相册（大库时是热点）。
+                    AlbCacheEnt ce0;
+                    if (albIndex != null && albIndex.TryGetValue(path.ToLowerInvariant(), out ce0) && ce0 != null)
+                    {
+                        w = ce0.w; h = ce0.h;
+                    }
+                    else
+                    {
+                        foreach (var it in albItems)
+                            if (string.Equals(it.path, path, StringComparison.OrdinalIgnoreCase)) { w = it.w; h = it.h; break; }
+                    }
                     return cf;
                 }
                 catch { }
@@ -6736,6 +6794,185 @@ namespace ImageBatchTool
             if (!thumbHostReady || string.IsNullOrEmpty(cf) || !File.Exists(cf)) return "";
             try { return "http://thumb.local/" + Uri.EscapeDataString(Path.GetFileName(cf)); }
             catch { return ""; }
+        }
+
+        // ---- 大图预览磁盘缓存 ----
+        // 大图每次打开都重新解码 + base64，扫描时尤其卡。这里把 1400px JPEG 落到 previews 目录，
+        // 由 preview.local 虚拟站点直接给 URL；同一文件第二次打开不再解码。
+        static bool previewHostReady = false;
+        static int albViewGen = 0;
+        static int albViewWriteCount = 0;
+        static readonly System.Threading.SemaphoreSlim albViewGate = new System.Threading.SemaphoreSlim(1, 1);
+        const long AlbViewCacheBudget = 320L * 1024 * 1024;
+
+        static string AlbViewDir()
+        {
+            return CacheSub("previews");
+        }
+
+        static string AlbViewFileFor(string path, long size, long mtime)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(path)) return null;
+                string key = (path.ToLowerInvariant() + "|" + size + "|" + mtime);
+                using (var md5 = MD5.Create())
+                {
+                    var bytes = System.Text.Encoding.UTF8.GetBytes(key);
+                    var hash = md5.ComputeHash(bytes);
+                    var sb = new System.Text.StringBuilder(hash.Length * 2);
+                    for (int i = 0; i < hash.Length; i++) sb.Append(hash[i].ToString("x2"));
+                    return Path.Combine(AlbViewDir(), sb.ToString() + ".jpg");
+                }
+            }
+            catch { return null; }
+        }
+
+        static string AlbViewFile(string path)
+        {
+            try
+            {
+                var fi = new FileInfo(path);
+                return AlbViewFileFor(path, fi.Length, fi.LastWriteTimeUtc.Ticks);
+            }
+            catch { return null; }
+        }
+
+        string AlbViewUrl(string cf)
+        {
+            if (!previewHostReady || string.IsNullOrEmpty(cf) || !File.Exists(cf)) return "";
+            try { return "http://preview.local/" + Uri.EscapeDataString(Path.GetFileName(cf)); }
+            catch { return ""; }
+        }
+
+        static void AlbTrimViewCache()
+        {
+            try
+            {
+                var dir = new DirectoryInfo(AlbViewDir());
+                if (!dir.Exists) return;
+                var files = dir.GetFiles("*.jpg");
+                long total = 0;
+                foreach (var f in files) total += f.Length;
+                if (total <= AlbViewCacheBudget) return;
+                Array.Sort(files, delegate (FileInfo a, FileInfo b) { return a.LastWriteTimeUtc.CompareTo(b.LastWriteTimeUtc); });
+                long target = (long)(AlbViewCacheBudget * 0.9);
+                foreach (var f in files)
+                {
+                    if (total <= target) break;
+                    try { total -= f.Length; f.Delete(); } catch { }
+                }
+            }
+            catch { }
+        }
+
+        // 生成（或复用）1400px 预览图；必须在线程池里调用，不能占 UI 线程。
+        string AlbViewPrepare(string path, out int w, out int h)
+        {
+            w = 0; h = 0;
+            if (string.IsNullOrEmpty(path) || !File.Exists(path)) return null;
+            string cf = AlbViewFile(path);
+            if (cf != null && File.Exists(cf))
+            {
+                try
+                {
+                    using (var im = Image.FromFile(cf)) { w = im.Width; h = im.Height; }
+                    return cf;
+                }
+                catch { try { File.Delete(cf); } catch { } }
+            }
+            if (cf == null) return null;
+            try
+            {
+                Bitmap first = IsAlbRaw(path) ? RawEmbeddedThumb(path, 1600) : ShellThumb(path, 1600);
+                if (first == null && !IsAlbVideo(path)) first = LoadOriented(path);
+                if (first == null) return null;
+                using (first)
+                {
+                    int max = 1400;
+                    int bw = first.Width, bh = first.Height;
+                    double k = Math.Min(1.0, (double)max / Math.Max(1, Math.Max(bw, bh)));
+                    int nw = Math.Max(1, (int)(bw * k)), nh = Math.Max(1, (int)(bh * k));
+                    using (var sm = new Bitmap(nw, nh, PixelFormat.Format24bppRgb))
+                    {
+                        using (var g = Graphics.FromImage(sm)) { g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.DrawImage(first, 0, 0, nw, nh); }
+                        Directory.CreateDirectory(AlbViewDir());
+                        using (var ms = new MemoryStream())
+                        {
+                            var ep = new EncoderParameters(1);
+                            ep.Param[0] = new EncoderParameter(Encoder.Quality, 85L);
+                            sm.Save(ms, LUT.JpegCodec, ep);
+                            File.WriteAllBytes(cf, ms.ToArray());
+                        }
+                        w = nw; h = nh;
+                    }
+                }
+                if ((System.Threading.Interlocked.Increment(ref albViewWriteCount) % 100) == 0)
+                    System.Threading.ThreadPool.QueueUserWorkItem(delegate { AlbTrimViewCache(); });
+                return cf;
+            }
+            catch { return null; }
+        }
+
+        // 后台生成预览，完成后用 albviewdata 单独回传；用户切到下一张时旧任务自动作废。
+        void QueueAlbView(string path)
+        {
+            int gen = System.Threading.Interlocked.Increment(ref albViewGen);
+            string p = path;
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate
+            {
+                if (gen != albViewGen) return;
+                bool got = false;
+                try
+                {
+                    // 预览用自己的闸门，不和 4 个缩略图请求排队；打开大图时优先出图。
+                    albViewGate.Wait();
+                    got = true;
+                    int w = 0, h = 0;
+                    string cf = AlbViewPrepare(p, out w, out h);
+                    if (cf == null || !File.Exists(cf)) return;
+                    string u = AlbViewUrl(cf);
+                    string b64 = null;
+                    if (u.Length == 0) { try { b64 = Convert.ToBase64String(File.ReadAllBytes(cf)); } catch { } }
+                    if (gen != albViewGen) return;
+                    Send("{\"type\":\"albviewdata\",\"p\":" + JsonStr(p) + ",\"w\":" + w + ",\"h\":" + h +
+                         ",\"pu\":" + (u.Length == 0 ? "null" : JsonStr(u)) +
+                         ",\"data\":" + (b64 == null ? "null" : JsonStr("data:image/jpeg;base64," + b64)) + "}");
+                }
+                catch { }
+                finally { if (got) albViewGate.Release(); }
+            });
+            // 空闲时预取相邻一张，用户按左右键基本是秒开；扫描中不抢磁盘。
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate
+            {
+                try
+                {
+                    System.Threading.Thread.Sleep(420);
+                    if (gen != albViewGen || albRunning) return;
+                    string nb = AlbNeighborPath(p, 1);
+                    if (string.IsNullOrEmpty(nb) || !File.Exists(nb)) return;
+                    string nf = AlbViewFile(nb);
+                    if (nf != null && File.Exists(nf)) return;
+                    albViewGate.Wait();
+                    try { int w0 = 0, h0 = 0; AlbViewPrepare(nb, out w0, out h0); }
+                    finally { albViewGate.Release(); }
+                }
+                catch { }
+            });
+        }
+
+        string AlbNeighborPath(string path, int delta)
+        {
+            try
+            {
+                int idx = -1;
+                for (int i = 0; i < albItems.Count; i++)
+                    if (string.Equals(albItems[i].path, path, StringComparison.OrdinalIgnoreCase)) { idx = i; break; }
+                if (idx < 0) return null;
+                int j = idx + delta;
+                return (j >= 0 && j < albItems.Count) ? albItems[j].path : null;
+            }
+            catch { return null; }
         }
 
 
@@ -7155,6 +7392,7 @@ namespace ImageBatchTool
                         string oldV = VThumbCacheFor(kv.Key, ce.size, ce.mtime);
                         string newV = VThumbCacheFor(kv.Value, ce.size, ce.mtime);
                         AlbMoveCacheFileQuiet(oldV, newV);
+                        AlbMoveCacheFileQuiet(AlbViewFileFor(kv.Key, ce.size, ce.mtime), AlbViewFileFor(kv.Value, ce.size, ce.mtime));
                         ce.realPath = kv.Value;
                         AlbAddIndexEntry(kv.Value.ToLowerInvariant(), ce);
                     }
@@ -7174,6 +7412,7 @@ namespace ImageBatchTool
                             string oldV = VThumbCacheFor(kv.Key, ce.size, ce.mtime);
                             string newV = VThumbCacheFor(kv.Value, ce.size, ce.mtime);
                             AlbMoveCacheFileQuiet(oldV, newV);
+                            AlbMoveCacheFileQuiet(AlbViewFileFor(kv.Key, ce.size, ce.mtime), AlbViewFileFor(kv.Value, ce.size, ce.mtime));
                         }
                     }
                 }
@@ -7665,16 +7904,30 @@ namespace ImageBatchTool
                             it.takenKnown = false;
                             if (isImg)
                             {
-                                ExifMeta meta;
-                                if (ExifDetail(f, out meta))
+                                // 只读一次文件头，同时解析 EXIF 与宽高；以前这里会对同一文件读两遍（128KB + 图片头）。
+                                byte[] headBuf = null;
+                                try { headBuf = AlbReadPrefix(f, 128 * 1024); } catch { }
+                                ExifMeta meta = new ExifMeta();
+                                bool hasMeta = false;
+                                try { if (headBuf != null && headBuf.Length > 0) hasMeta = ExifParse(headBuf, out meta); } catch { }
+                                string extScan = Path.GetExtension(f).ToLowerInvariant();
+                                if (!hasMeta && (extScan == ".heic" || extScan == ".heif" || extScan == ".png" || extScan == ".tif" || extScan == ".tiff"))
+                                {
+                                    try { hasMeta = ExifDetail(f, out meta); } catch { }
+                                }
+                                if (hasMeta)
                                 {
                                     if (meta.taken > 0) { it.taken = meta.taken; it.takenKnown = true; }
                                     it.lat = meta.lat; it.lon = meta.lon;
                                     it.make = meta.make; it.model = meta.model; it.lens = meta.lens;
                                     it.fnum = meta.fnum; it.exposure = meta.exposure; it.focal = meta.focal; it.iso = meta.iso;
                                 }
-                                if (!AlbTryImageSize(f, out it.w, out it.h)) { it.w = 0; it.h = 0; }
-                                if (it.w == 0)
+                                bool sized = false;
+                                if (headBuf != null && headBuf.Length > 0) { try { sized = AlbTryImageSizeBuf(headBuf, out it.w, out it.h); } catch { } }
+                                // RAW 的尺寸兜底会扫描整份内嵌预览，放在扫描线程里是明显卡顿源；等缩略图阶段再处理。
+                                if (!sized && !IsAlbRaw(f)) { try { sized = AlbTryImageSize(f, out it.w, out it.h); } catch { } }
+                                if (!sized) { it.w = 0; it.h = 0; }
+                                if (it.w == 0 && !IsAlbRaw(f) && extScan != ".heic" && extScan != ".heif")
                                 {
                                     try { using (var b = ShellThumb(f, 256)) { if (b != null) { it.w = b.Width; it.h = b.Height; } } } catch { }
                                 }
@@ -7747,6 +8000,7 @@ namespace ImageBatchTool
                         now.size == old.size && now.mtime == old.mtime) continue;
                     DeleteCacheFileQuiet(AlbThumbFileFor(old.realPath, old.size, old.mtime));
                     DeleteCacheFileQuiet(VThumbCacheFor(old.realPath, old.size, old.mtime));
+                    DeleteCacheFileQuiet(AlbViewFileFor(old.realPath, old.size, old.mtime));
                 }
             }
             catch { }
@@ -8652,54 +8906,58 @@ namespace ImageBatchTool
         {
             try
             {
+                // 用户正在看图：让缩略图预热暂停抢盘。
+                albThumbLastUser = DateTime.UtcNow;
                 AlbItem hit = null;
                 foreach (var it in albItems) if (string.Equals(it.path, path, StringComparison.OrdinalIgnoreCase)) { hit = it; break; }
                 string typ = hit != null ? hit.type :
                     (IsAlbVideo(path) ? "video" : (IsAlbGif(path) ? "gif" : (IsAlbRaw(path) ? "raw" : "photo")));
-                int w = 0, h = 0; long sz = 0; long dt = 0; double du = 0, la = 0, lo = 0; bool tk = false;
+                int w = hit != null ? hit.w : 0;
+                int h = hit != null ? hit.h : 0;
+                long sz = 0; long dt = 0; double du = 0, la = 0, lo = 0; bool tk = false;
                 if (hit != null) { sz = hit.size; dt = hit.taken; tk = hit.takenKnown; du = hit.dur; la = hit.lat; lo = hit.lon; }
                 string b64 = null;
-                try
+                string pu = "";
+                bool pending = false;
+                if (typ != "video" && typ != "gif")
                 {
-                    Bitmap first = typ == "raw" ? RawEmbeddedThumb(path, 1600) : null;
-                    if (first == null) first = ShellThumb(path, 1600);
-                    using (first)
+                    string cf0 = AlbViewFile(path);
+                    if (cf0 != null && File.Exists(cf0)) pu = AlbViewUrl(cf0);
+                    if (pu.Length == 0)
                     {
-                        if (first != null)
+                        if (previewHostReady)
                         {
-                            int max = 1400;
-                            int bw = first.Width, bh = first.Height;
-                            double k = Math.Min(1.0, (double)max / Math.Max(1, Math.Max(bw, bh)));
-                            int nw = Math.Max(1, (int)(bw * k)), nh = Math.Max(1, (int)(bh * k));
-                            using (var sm = new Bitmap(nw, nh, PixelFormat.Format24bppRgb))
-                            {
-                                using (var g = Graphics.FromImage(sm)) { g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.DrawImage(first, 0, 0, nw, nh); }
-                                b64 = B64(sm, 84);
-                                w = nw; h = nh;
-                            }
+                            // 后台生成 1400px 预览，先回元数据让大图窗口立刻出现；好了再推 albviewdata。
+                            pending = true;
+                            QueueAlbView(path);
                         }
-                    }
-                    if (b64 == null && typ != "video")
-                    {
-                        Bitmap b = typ == "raw" ? RawEmbeddedThumb(path, 1600) : LoadOriented(path);
-                        if (b != null)
+                        else
                         {
-                            using (b)
+                            try
                             {
-                                int max = 1600; int bw = b.Width, bh = b.Height;
-                                double k = Math.Min(1.0, (double)max / Math.Max(1, Math.Max(bw, bh)));
-                                int nw = Math.Max(1, (int)(bw * k)), nh = Math.Max(1, (int)(bh * k));
-                                using (var sm = new Bitmap(nw, nh, PixelFormat.Format24bppRgb))
+                                Bitmap first = typ == "raw" ? RawEmbeddedThumb(path, 1600) : ShellThumb(path, 1600);
+                                if (first == null) first = LoadOriented(path);
+                                using (first)
                                 {
-                                    using (var g = Graphics.FromImage(sm)) { g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.DrawImage(b, 0, 0, nw, nh); }
-                                    b64 = B64(sm, 85);
-                                    w = nw; h = nh;
+                                    if (first != null)
+                                    {
+                                        int max = 1400;
+                                        int bw = first.Width, bh = first.Height;
+                                        double k = Math.Min(1.0, (double)max / Math.Max(1, Math.Max(bw, bh)));
+                                        int nw = Math.Max(1, (int)(bw * k)), nh = Math.Max(1, (int)(bh * k));
+                                        using (var sm = new Bitmap(nw, nh, PixelFormat.Format24bppRgb))
+                                        {
+                                            using (var g = Graphics.FromImage(sm)) { g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.DrawImage(first, 0, 0, nw, nh); }
+                                            b64 = B64(sm, 85);
+                                            w = nw; h = nh;
+                                        }
+                                    }
                                 }
                             }
+                            catch { }
                         }
                     }
                 }
-                catch { }
                 string comps = "";
                 string liveVid = "";
                 if (typ == "live")
@@ -8751,6 +9009,7 @@ namespace ImageBatchTool
                      ",\"ex\":" + ex.ToString("0.########", CultureInfo.InvariantCulture) +
                      ",\"is\":" + isv + ",\"fl\":" + fl.ToString("0.#", CultureInfo.InvariantCulture) +
                      ",\"addr\":" + JsonStr(addr) +
+                     ",\"pu\":" + JsonStr(pu) + ",\"pending\":" + (pending ? 1 : 0) +
                      ",\"data\":" + (b64 == null ? "null" : JsonStr("data:image/jpeg;base64," + b64)) + "}");
                 if (la != 0 || lo != 0) GeoLookupAsync(path, la, lo);
             }
@@ -9714,9 +9973,11 @@ namespace ImageBatchTool
                 aiIndexStop = null;
                 aiIndexUnavailable = false;
                 aiLastQuery = "";
-                // 2) 缩略图 / 视频封面缓存（安装目录 cache）
+                // 2) 缩略图 / 视频封面 / 大图预览缓存（安装目录 cache）
                 clearDir(Path.Combine(CacheRoot(), "thumbs"));
                 clearDir(Path.Combine(CacheRoot(), "vthumbs"));
+                clearDir(Path.Combine(CacheRoot(), "previews"));
+                System.Threading.Interlocked.Increment(ref albViewGen);
                 // 兼容旧版本残留
                 delDir(Path.Combine(Path.GetTempPath(), "ibt_thumbs"));
                 delDir(Path.Combine(Path.GetTempPath(), "ibt_vthumbs"));
