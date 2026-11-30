@@ -64,7 +64,7 @@ namespace ImageBatchInstaller
             StartPosition = FormStartPosition.CenterScreen;
             BackColor = BgColor;
             ForeColor = TextColor;
-            Text = "图片批处理工具 v2.63";
+            Text = "图片批处理工具 v2.64";
             DoubleBuffered = true;
 
             ApplyWindowRoundedRegion();
@@ -104,7 +104,7 @@ namespace ImageBatchInstaller
             AddCloseCircle(16, 12);
 
             var titleText = new Label();
-            titleText.Text = "图片批处理工具 v2.63 安装向导";
+            titleText.Text = "图片批处理工具 v2.64 安装向导";
             titleText.ForeColor = SubTextColor;
             titleText.Font = new Font("微软雅黑", 9f);
             titleText.AutoSize = false;
@@ -213,17 +213,13 @@ namespace ImageBatchInstaller
             bodyPanel.Controls.Clear();
             if (step == 0)
             {
-                subtitleLabel.Text = "欢迎使用图片批处理工具安装向导";
+                subtitleLabel.Text = "安装向导";
                 var welcome = new Label();
-                welcome.Text = "  相册与图片编辑已经完全拆分为两个独立程序，可以分开安装。\n\n" +
-                    "  相册：浏览、搜索、去重、人物分组、回收站\n" +
-                    "  图片编辑：LUT、调色、美颜、证件照、批量导出\n\n" +
-                    "  两个模块各自拥有独立目录、程序入口和配置，只装其中一个也能正常运行。\n\n" +
-                    "  点击\"下一步\"继续，或\"取消\"退出安装。";
-                welcome.Font = new Font("微软雅黑", 10.2f);
+                welcome.Text = "版本 2.64\n\n点击\"下一步\"继续安装，或\"取消\"退出安装。";
+                welcome.Font = new Font("微软雅黑", 10.5f);
                 welcome.ForeColor = TextColor;
                 welcome.BackColor = BgColor;
-                welcome.SetBounds(0, 18, bodyPanel.Width, 300);
+                welcome.SetBounds(28, 28, bodyPanel.Width - 56, 120);
                 bodyPanel.Controls.Add(welcome);
                 nextBtn.Text = "下一步 >";
                 nextBtn.ForeColor = Color.White;
@@ -270,7 +266,7 @@ namespace ImageBatchInstaller
                 bodyPanel.Controls.Add(compLabel);
 
                 albumChk = new CheckBox();
-                albumChk.Text = "相册（浏览 / 搜索 / 去重 / 人物分组 / 回收站）";
+                albumChk.Text = "相册";
                 albumChk.Checked = true;
                 albumChk.Font = new Font("微软雅黑", 9.2f);
                 albumChk.ForeColor = TextColor;
@@ -279,7 +275,7 @@ namespace ImageBatchInstaller
                 bodyPanel.Controls.Add(albumChk);
 
                 editChk = new CheckBox();
-                editChk.Text = "图片编辑（LUT / 调色 / 美颜 / 证件照 / 批量导出）";
+                editChk.Text = "图片编辑";
                 editChk.Checked = true;
                 editChk.Font = new Font("微软雅黑", 9.2f);
                 editChk.ForeColor = TextColor;
@@ -626,7 +622,7 @@ namespace ImageBatchInstaller
         void WriteRootReadme(string targetPath, bool album, bool edit)
         {
             var sb = new StringBuilder();
-            sb.AppendLine("图片批处理工具 v2.63");
+            sb.AppendLine("图片批处理工具 v2.64");
             sb.AppendLine();
             if (album) sb.AppendLine("相册：相册\\相册.exe");
             if (edit) sb.AppendLine("图片编辑：图片编辑\\图片编辑.exe");
@@ -656,8 +652,8 @@ namespace ImageBatchInstaller
             using (RegistryKey k = Registry.CurrentUser.CreateSubKey(baseKey + "\\" + keyName))
             {
                 if (k == null) return;
-                k.SetValue("DisplayName", "图片批处理工具 v2.63（" + component + "）");
-                k.SetValue("DisplayVersion", "2.63");
+                k.SetValue("DisplayName", "图片批处理工具 v2.64（" + component + "）");
+                k.SetValue("DisplayVersion", "2.64");
                 k.SetValue("Publisher", "純潔の工口君");
                 k.SetValue("InstallLocation", targetPath);
                 k.SetValue("DisplayIcon", iconPath);
@@ -863,9 +859,3 @@ namespace ImageBatchInstaller
         }
     }
 }
-
-
-
-
-
-

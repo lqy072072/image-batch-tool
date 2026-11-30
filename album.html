@@ -467,17 +467,8 @@ body.skin-light .alb-ctx-item.dis { color:#b4b6ba; }
 .alb-tree .tr-row.sel { background:#3d5d7d; color:#fff; }
 .alb-tree .tr-row.sel .n { color:#cfe4fb; }
 .alb-tree .tr-none { font-size:10px; color:#777; padding:10px; }
-.alb-albums { position:absolute; left:0; top:0; bottom:0; width:260px; z-index:30; background:#28292d; border-right:1px solid #414349; box-shadow:8px 0 22px rgba(0,0,0,.32); padding:10px 8px 30px; overflow-y:auto; display:none; }
-.alb-albums.on { display:block; }
-.alb-albums-h { display:flex; align-items:center; justify-content:space-between; padding:3px 6px 9px; font-size:12px; color:#e5e8ec; }
-.alb-albums-h .x { cursor:pointer; color:#999; }
-.alb-albums .ab-item { display:flex; align-items:center; gap:7px; padding:8px; border-radius:6px; font-size:11px; color:#d5d9df; cursor:pointer; }
-.alb-albums .ab-item:hover { background:#393b42; color:#fff; }
-.alb-albums .ab-item.on { background:#3d5d7d; color:#fff; }
-.alb-albums .ab-item .n { margin-left:auto; font-size:10px; color:#87909a; }
-.alb-albums .ab-sec { font-size:10px; color:#8f959d; padding:10px 7px 4px; }
-.alb-albums .ab-new { margin:6px; padding:7px 9px; font-size:11px; color:#9cc7ef; border:1px dashed #47637b; border-radius:6px; cursor:pointer; text-align:center; }
-.alb-albums .ab-new:hover { background:#33485c; color:#fff; }
+.alb-tree .tr-more { font-size:10px; color:#8fb4d9; padding:6px 8px 6px 20px; cursor:pointer; border-radius:5px; }
+.alb-tree .tr-more:hover { background:#34363d; color:#fff; }
 .alb-modal-mask { position:fixed; inset:0; background:rgba(0,0,0,.58); z-index:1500; display:none; align-items:center; justify-content:center; }
 .alb-modal-mask.on { display:flex; }
 .alb-modal { width:min(560px,92vw); max-height:86vh; overflow-y:auto; background:#2b2c30; border:1px solid #4a4c53; border-radius:11px; box-shadow:0 22px 60px rgba(0,0,0,.6); padding:16px 18px; color:#ddd; }
@@ -516,11 +507,8 @@ body.skin-light .alb-tree .tr-root, body.skin-light .alb-tree .tr-row { color:#3
 body.skin-light .alb-tree .tr-caret { color:#5c7fa3; }
 body.skin-light .alb-tree .tr-root:hover, body.skin-light .alb-tree .tr-row:hover { background:#e4e7ee; }
 body.skin-light .alb-tree .tr-row.sel { background:#cfe3f6; color:#12558f; }
-body.skin-light .alb-albums { background:#fff; border-color:#dcdce2; }
-body.skin-light .alb-albums-h { color:#222; }
-body.skin-light .alb-albums .ab-item { color:#333; }
-body.skin-light .alb-albums .ab-item:hover { background:#eceef3; }
-body.skin-light .alb-albums .ab-item.on { background:#cfe3f6; color:#12558f; }
+body.skin-light .alb-tree .tr-more { color:#2f6fb8; }
+body.skin-light .alb-tree .tr-more:hover { background:#e4e7ee; }
 body.skin-light .alb-modal { background:#fff; border-color:#cfd2d8; color:#333; }
 body.skin-light .alb-modal h3 { color:#111; }
 body.skin-light .alb-modal .row { color:#555; }
@@ -1233,11 +1221,10 @@ window.addEventListener('mouseup', function(e) {
       <span class="alb-tab" data-tab="map">地图</span>
     </div>
     <div class="alb-quick">
-      <button class="mini-btn" onclick="albAlbumsOpen()" title="打开/关闭我的相册">我的相册</button>
-      <button class="mini-btn" onclick="albToggleTree()" title="显示/隐藏文件夹树">文件夹</button>
       <button class="mini-btn alb-search-btn" id="albSearchBtn" onclick="albSearchOpen()" title="搜索文件名、日期、机型、类型或位置"><svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.2" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M15.2 15.2l5 5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>搜索</button>
     </div>
     <div class="alb-right">
+      <button class="mini-btn" id="albTreeBtn" onclick="albToggleTree()" title="显示/隐藏文件目录">文件目录</button>
       <button class="mini-btn" id="albTimeBtn" onclick="albToggleTimeSort()" title="按拍摄时间排列，并按天分组">按时间</button>
       <button class="mini-btn alb-zoom" onclick="albZoom(-1)" title="缩小缩略图（Ctrl+滚轮也可缩放）">−</button>
       <button class="mini-btn alb-zoom" onclick="albZoom(1)" title="放大缩略图（Ctrl+滚轮也可缩放）">＋</button>
@@ -1320,7 +1307,6 @@ window.addEventListener('mouseup', function(e) {
     </div>
   </div>
   <div class="alb-body">
-    <div class="alb-albums" id="albAlbums"></div>
     <div class="alb-tree" id="albTree"></div>
     <div class="alb-grid" id="albGrid"></div>
     <div class="alb-person" id="albPerson"></div>
@@ -3243,7 +3229,7 @@ document.addEventListener("keydown",function(e){
   },{passive:false});
 })();
 // ==================== 相册 UI ====================
-window._alb = {root:'',roots:[],items:[],byPath:{},thumbs:{},thumbReq:{},thumbFail:{},cellMap:{},thumbQueue:[],thumbActive:0,tab:'all',sel:false,selSet:{},viewerPath:null,viewerData:null,viewerLivePlaying:false,loading:true,total:0,scanItems:0,scanDone:0,scanTotal:0,scanPaused:false,scanRunning:false,allPaths:null,selAllActive:false,selAllWant:false,selAllPending:false,map:null,layer:null,leafletLoading:false,lastDraw:0,faces:null,faceBusy:false,facePaused:false,faceDone:0,faceTotal:0,person:-1,device:'',timeSort:false,collapsed:{},autoPreload:false,autoTarget:0,autoTimer:null,fullLoading:false,dataLoaded:false,virtualActive:false,vSpace:null,vList:null,vDirty:true,vRaf:0,vCols:0,vCw:150,vRowH:160,pageOff:0,virtualFallback:false,searchMode:false,search:'',searchTotal:0,searchTimer:null,mapFocus:null,mapMarkers:[],aiReady:false,aiIndexing:false,aiPaused:false,aiDone:0,aiTotal:0,aiCount:0,aiOcr:false,aiObj:false,aiPerf:'mid',aiPending:false,aiResults:null,aiResultsQ:'',aiError:'',searchTagOnly:'',meta:{items:{},albums:[],searches:[],saved:[],people:{names:{},hidden:{}}},folders:[],treeOpen:false,folderRoot:'',folderPath:'',albumId:'',albumOpen:false,favOnly:false,minRating:0,savedSearches:[],searchHistory:[],personShowHidden:false,importKind:'',importPath:''};
+window._alb = {root:'',roots:[],items:[],byPath:{},thumbs:{},thumbReq:{},thumbFail:{},cellMap:{},thumbQueue:[],thumbActive:0,tab:'all',sel:false,selSet:{},viewerPath:null,viewerData:null,viewerLivePlaying:false,loading:true,total:0,scanItems:0,scanDone:0,scanTotal:0,scanPaused:false,scanRunning:false,allPaths:null,selAllActive:false,selAllWant:false,selAllPending:false,map:null,layer:null,leafletLoading:false,lastDraw:0,faces:null,faceBusy:false,facePaused:false,faceDone:0,faceTotal:0,person:-1,device:'',timeSort:false,collapsed:{},autoPreload:false,autoTarget:0,autoTimer:null,fullLoading:false,dataLoaded:false,virtualActive:false,vSpace:null,vList:null,vDirty:true,vRaf:0,vCols:0,vCw:150,vRowH:160,pageOff:0,virtualFallback:false,searchMode:false,search:'',searchTotal:0,searchTimer:null,mapFocus:null,mapMarkers:[],aiReady:false,aiIndexing:false,aiPaused:false,aiDone:0,aiTotal:0,aiCount:0,aiOcr:false,aiObj:false,aiPerf:'mid',aiPending:false,aiResults:null,aiResultsQ:'',aiError:'',searchTagOnly:'',meta:{items:{},albums:[],searches:[],saved:[],people:{names:{},hidden:{}}},folders:[],treeOpen:false,treeFold:{},treeLarge:false,treeRoots:null,treeRootsSrc:null,treeShow:{},folderRoot:'',folderPath:'',albumId:'',favOnly:false,minRating:0,savedSearches:[],searchHistory:[],personShowHidden:false,importKind:'',importPath:''};
 
 let _albToastTimer = null;
 function albToast(msg){
@@ -3322,6 +3308,8 @@ function albToggleFavFilter(){
 }
 function albUpdateFavBtn(){ const b=document.getElementById('albFavBtn'); if(b){ b.classList.toggle('on',!!(window._alb&&window._alb.favOnly)); b.textContent=(window._alb&&window._alb.favOnly?'★ 收藏':'☆ 收藏'); } }
 function albSetRateFilter(v){ const A=window._alb; A.minRating=parseInt(v,10)||0; A.vDirty=true; A.vList=null; A.virtualFallback=false; albResetScroll(); albRender(); }
+var ALB_TREE_LAZY_AT = 1200;   // 文件夹多时默认只展开根节点，避免一次铺几万行
+var ALB_TREE_PAGE = 300;       // 单层一次最多渲染 300 个子目录，更多用“显示更多”追加
 function albToggleTree(){
   const A=window._alb; A.treeOpen=!A.treeOpen;
   const t=document.getElementById('albTree'); if(t) t.classList.toggle('on',A.treeOpen);
@@ -3332,72 +3320,97 @@ function albTreeNorm(s){ return String(s==null?'':s).replace(/\//g,'\\').replace
 function albTreeRel(s){ return albTreeNorm(s==='.'?'':s); }
 function albTreeKeyRoot(r){ return 'r|'+albTreeNorm(r).toLowerCase(); }
 function albTreeKeyDir(r,f){ return 'd|'+albTreeNorm(r).toLowerCase()+'|'+albTreeRel(f).toLowerCase(); }
+function albTreeNodeKey(root,node){ return 'n|'+albTreeNorm(root.r).toLowerCase()+'|'+albTreeRel(node.f).toLowerCase(); }
+function albTreeCollapsed(key){
+  const A=window._alb;
+  return A.treeLarge ? (A.treeFold[key] !== false) : !!A.treeFold[key];
+}
 function albTreeToggle(ev,key){
   if(ev){ ev.preventDefault(); ev.stopPropagation(); }
   const A=window._alb; A.treeFold=A.treeFold||{};
-  A.treeFold[key]=!A.treeFold[key];
+  A.treeFold[key]=!albTreeCollapsed(key);
   albRenderTree();
-}
-function albTreeHidden(A,r,f){
-  const fold=A.treeFold||{}, rootKey=albTreeKeyRoot(r);
-  if(fold[rootKey]) return true;
-  const rel=albTreeRel(f).toLowerCase(); if(!rel) return false;
-  const prefix='d|'+albTreeNorm(r).toLowerCase()+'|';
-  return Object.keys(fold).some(function(k){
-    if(!fold[k] || k.indexOf(prefix)!==0) return false;
-    const base=k.slice(prefix.length);
-    if(!base) return true;
-    return rel.indexOf(base+'\\')===0;
-  });
-}
-function albTreeHasChild(nodes,f){
-  const rel=albTreeRel(f).toLowerCase();
-  return Object.keys(nodes).some(function(k){
-    return !!k && (rel ? k.indexOf(rel+'\\')===0 : true);
-  });
 }
 function albTreeBuild(fs){
   const roots=[], map={};
   (fs||[]).forEach(function(x){
     const rk=albTreeNorm(x.r||'').toLowerCase();
     let root=map[rk];
-    if(!root){ root={r:x.r||'',n:0,nodes:{}}; map[rk]=root; roots.push(root); }
+    if(!root){ root={r:x.r||'',n:0,children:{}}; map[rk]=root; roots.push(root); }
     const rel=albTreeRel(x.f==='.'?'':x.f);
     const parts=rel?rel.split('\\').filter(Boolean):[];
     const n=parseInt(x.n,10)||0;
     root.n+=n;
-    let node=root.nodes['']; if(!node){ node={f:'',n:0}; root.nodes['']=node; }
-    node.n+=n;
-    let path='';
+    let node=root, path='';
     parts.forEach(function(part){
       path=path?path+'\\'+part:part;
-      const k=path.toLowerCase();
-      node=root.nodes[k]; if(!node){ node={f:path,n:0}; root.nodes[k]=node; }
-      node.n+=n;
+      const k=part.toLowerCase();
+      let child=node.children[k];
+      if(!child){ child={f:path,n:0,children:{}}; node.children[k]=child; }
+      child.n+=n;
+      node=child;
     });
   });
   return roots;
+}
+function albTreeGetRoots(fs){
+  const A=window._alb;
+  if(A.treeRoots && A.treeRootsSrc===fs) return A.treeRoots;
+  A.treeRoots=albTreeBuild(fs); A.treeRootsSrc=fs;
+  return A.treeRoots;
+}
+function albTreeKeys(node){ return Object.keys(node.children).sort(function(a,b){ return a.localeCompare(b); }); }
+function albTreeLimit(key){ const n=parseInt((window._alb.treeShow||{})[key],10); return n>0?n:ALB_TREE_PAGE; }
+function albTreeMore(ev,key){
+  if(ev){ ev.preventDefault(); ev.stopPropagation(); }
+  const A=window._alb; A.treeShow=A.treeShow||{};
+  A.treeShow[key]=(A.treeShow[key]||ALB_TREE_PAGE)+ALB_TREE_PAGE;
+  albRenderTree();
+}
+function albTreeRow(root,child,depth){
+  const A=window._alb, f=child.f;
+  const sel=(A.folderPath && A.folderRoot===root.r && A.folderPath===f)?' sel':'';
+  const hasChild=Object.keys(child.children).length>0;
+  const dirKey=albTreeKeyDir(root.r,f);
+  const collapsed=albTreeCollapsed(dirKey);
+  const caret=hasChild?'<span class="tr-caret" data-k="'+escAttr(dirKey)+'" title="折叠 / 展开" onclick="albTreeToggle(event,this.dataset.k)">'+(collapsed?'▸':'▾')+'</span>':'<span class="tr-caret empty">▾</span>';
+  return '<div class="tr-row'+sel+'" data-f="'+escAttr(f)+'" data-r="'+escAttr(root.r)+'" style="padding-left:'+(8+depth*12)+'px" title="'+escAttr((root.r?root.r+'\\':'')+(f||''))+'" onclick="albPickFolder(\''+escAttr(albJs(root.r))+'\',\''+escAttr(albJs(f))+'\')">'+caret+'<span>'+(f?escHtml(f.split('\\').pop()):'根目录')+'</span><span class="n">'+(child.n||0)+'</span></div>';
+}
+function albTreeRenderNode(root,node,depth){
+  const keys=albTreeKeys(node);
+  const nk=albTreeNodeKey(root,node);
+  const limit=albTreeLimit(nk);
+  let html='';
+  keys.slice(0,limit).forEach(function(k){
+    const child=node.children[k];
+    const collapsed=albTreeCollapsed(albTreeKeyDir(root.r,child.f));
+    html+=albTreeRow(root,child,depth);
+    if(!collapsed && Object.keys(child.children).length) html+=albTreeRenderNode(root,child,depth+1);
+  });
+  if(keys.length>limit){
+    html+='<div class="tr-more" onclick="albTreeMore(event,\''+escAttr(albJs(nk))+'\')">显示更多（还有 '+(keys.length-limit)+' 个文件夹）</div>';
+  }
+  return html;
 }
 function albRenderTree(){
   const A=window._alb, t=document.getElementById('albTree'); if(!t) return;
   const fs=A.folders||[];
   A.treeFold=A.treeFold||{};
+  A.treeShow=A.treeShow||{};
+  A.treeLarge=fs.length>ALB_TREE_LAZY_AT;
   let html='<div class="tr-row'+(A.folderPath?'':' sel')+'" onclick="albPickFolder(\'\',\'\')">全部文件夹</div>';
   if(!fs.length) html+='<div class="tr-none">暂无文件夹统计，先扫描相册</div>';
-  albTreeBuild(fs).forEach(function(root){
-    const r=root.r, rootCollapsed=!!A.treeFold[albTreeKeyRoot(r)];
-    html+='<div class="tr-root" data-k="'+escAttr(albTreeKeyRoot(r))+'" title="'+escAttr(r)+'" onclick="albTreeToggle(event,this.dataset.k)"><span class="tr-caret">'+(rootCollapsed?'▸':'▾')+'</span><span class="tr-name">'+escHtml(r)+'</span></div>';
-    Object.keys(root.nodes).sort(function(a,b){ return a.localeCompare(b); }).forEach(function(k){
-      const x=root.nodes[k], f=x.f;
-      if(albTreeHidden(A,r,f)) return;
-      const sel=(A.folderPath && A.folderRoot===r && A.folderPath===f)?' sel':'';
-      const hasChild=albTreeHasChild(root.nodes,f);
-      const dirKey=albTreeKeyDir(r,f);
-      const dirCollapsed=!!A.treeFold[dirKey];
-      const caret=hasChild?'<span class="tr-caret" data-k="'+escAttr(dirKey)+'" title="折叠 / 展开" onclick="albTreeToggle(event,this.dataset.k)">'+(dirCollapsed?'▸':'▾')+'</span>':'<span class="tr-caret empty">▾</span>';
-      const depth=f?f.split('\\').length:0;
-      html+='<div class="tr-row'+sel+'" data-f="'+escAttr(f)+'" data-r="'+escAttr(r)+'" style="padding-left:'+(8+depth*12)+'px" title="'+escAttr((r?r+'\\':'')+(f||''))+'" onclick="albPickFolder(\''+escAttr(albJs(r))+'\',\''+escAttr(albJs(f))+'\')">'+caret+'<span>'+(f?escHtml(f.split('\\').pop()):'根目录')+'</span><span class="n">'+(x.n||0)+'</span></div>';
-    });
+  const roots=albTreeGetRoots(fs);
+  // 只有一个根目录时默认展开它，让用户一眼看到顶层文件夹；多根目录仍保持收起。
+  if(A.treeLarge && roots.length===1){
+    const rk=albTreeKeyRoot(roots[0].r);
+    if(A.treeFold[rk]===undefined) A.treeFold[rk]=false;
+  }
+  roots.forEach(function(root){
+    const rootKey=albTreeKeyRoot(root.r);
+    const rootCollapsed=albTreeCollapsed(rootKey);
+    html+='<div class="tr-root" data-k="'+escAttr(rootKey)+'" title="'+escAttr(root.r)+'" onclick="albTreeToggle(event,this.dataset.k)"><span class="tr-caret">'+(rootCollapsed?'▸':'▾')+'</span><span class="tr-name">'+escHtml(root.r)+'</span></div>';
+    if(!rootCollapsed) html+=albTreeRenderNode(root,root,1);
   });
   t.innerHTML=html;
 }
@@ -3414,44 +3427,6 @@ function albMatchFolder(i){
   if(!A.folderPath) return true;
   const f=i.f||'.';
   return f===A.folderPath || f.indexOf(A.folderPath+'\\')===0 || f.indexOf(A.folderPath+'/')===0;
-}
-function albAlbumsOpen(){ const A=window._alb; A.albumOpen=!A.albumOpen; const p=document.getElementById('albAlbums'); if(p) p.classList.toggle('on',A.albumOpen); albRenderAlbums(); }
-function albAlbumCount(a){ const set={}; (a.items||[]).forEach(function(p){ set[albMetaKey(p)]=1; }); return Object.keys(set).length; }
-function albRenderAlbums(){
-  const A=window._alb, p=document.getElementById('albAlbums'); if(!p) return;
-  const albums=A.meta.albums||[];
-  let html='<div class="alb-albums-h"><span>我的相册</span><span class="x" onclick="albAlbumsOpen()">✕</span></div>';
-  html+='<div class="ab-item'+(A.albumId?'':' on')+'" onclick="albPickAlbum(\'\')">全部照片</div>';
-  html+='<div class="ab-sec">相册</div>';
-  albums.forEach(function(a,ai){
-    html+='<div class="ab-item'+(A.albumId===a.id?' on':'')+'" onclick="albPickAlbum(\''+albJs(a.id)+'\')"><span>'+(a.smart?'⚡':'▣')+' '+escHtml(a.name||('相册 '+(ai+1)))+'</span><span class="n">'+(a.smart?'智能':albAlbumCount(a))+'</span></div>';
-  });
-  if(!albums.length) html+='<div class="ab-none" style="color:#777;font-size:10px;padding:8px">还没有自定义相册</div>';
-  html+='<div class="ab-new" onclick="albNewAlbum()">＋ 新建相册</div>';
-  html+='<div class="ab-new" onclick="albNewSmartAlbum()">＋ 用当前筛选建智能相册</div>';
-  p.innerHTML=html;
-}
-function albPickAlbum(id){
-  const A=window._alb; A.albumId=id||''; A.folderPath=''; A.folderRoot=''; A.vDirty=true; A.vList=null; A.virtualFallback=false;
-  document.querySelectorAll('.alb-tab').forEach(function(x){ x.classList.toggle('on', x.dataset.tab==='all'); });
-  A.tab='all'; A.person=-1; A.device=''; albRenderAlbums(); albResetScroll(); albRender();
-}
-function albNewAlbum(){
-  const name=prompt('新相册名称','新建相册'); if(name==null||!String(name).trim()) return;
-  const A=window._alb; const id='a'+Date.now();
-  A.meta.albums=A.meta.albums||[]; A.meta.albums.push({id:id,name:String(name).trim(),items:[],smart:false,rule:null});
-  albSaveState(); A.albumId=id; albRenderAlbums(); albRender(); toastMsg('已新建相册，可用「选择 → 加入相册」添加照片');
-}
-function albNewSmartAlbum(){
-  const A=window._alb;
-  const q=A.search||'';
-  if(!q && !A.favOnly && !A.minRating){ toastMsg('先在搜索或收藏/评分筛选出内容，再建智能相册'); return; }
-  const name=prompt('智能相册名称', q?('搜索：'+q):'智能相册'); if(name==null||!String(name).trim()) return;
-  const id='s'+Date.now();
-  A.meta.albums=A.meta.albums||[];
-  A.meta.albums.push({id:id,name:String(name).trim(),smart:true,rule:{q:q,fav:!!A.favOnly,minRating:A.minRating||0}});
-  A.meta.albums.sort(function(a,b){ return (b.smart?1:0)-(a.smart?1:0); });
-  albSaveState(); A.albumId=id; albRenderAlbums(); albRender(); toastMsg('已创建智能相册');
 }
 function albModalOpen(html){ const mask=document.getElementById('albModalMask'), box=document.getElementById('albModal'); if(box) box.innerHTML=html; if(mask) mask.classList.add('on'); }
 function albModalClose(){ const mask=document.getElementById('albModalMask'); if(mask) mask.classList.remove('on'); window._albRenameOpen=false; window._albMoveOpen=false; window._albImportOpen=false; }
@@ -5947,11 +5922,11 @@ body.skin-light .alb-curate-row input{background:#fff;color:#222;border-color:#c
     }
     var albums=a.meta.albums=a.meta.albums||[];
     var dup=albums.filter(function(x){return x.name===name;})[0];
-    if(dup){ a.albumId=dup.id; albRenderAlbums(); albRender(); toastMsg('已存在同名智能相册，已直接打开'); albCurateClose(); return; }
+    if(dup){ a.albumId=dup.id; albRender(); toastMsg('已存在同名智能相册，已直接打开'); albCurateClose(); return; }
     var id='s'+Date.now();
     albums.push({id:id,name:name,smart:true,rule:rule});
     albums.sort(function(x,y){return (y.smart?1:0)-(x.smart?1:0);});
-    a.albumId=id; albSaveState(); albRenderAlbums(); albRender();
+    a.albumId=id; albSaveState(); albRender();
     var st=document.getElementById('albCurateStatus'); if(st)st.textContent='已创建「'+name+'」，共 '+((a.items||[]).length)+' 张索引，规则会实时更新。';
     toastMsg('已创建智能相册：'+name);
     albCurateSync();
