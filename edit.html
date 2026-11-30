@@ -1294,6 +1294,94 @@ window.addEventListener('mouseup', function(e) {
       </div>
     </div>
 
+    <div class="right-section" id="hdrMergeSection">
+      <div class="section-header"><span>HDR 合成 <span class="stack-chip">一键自动</span></span><span class="arrow">▼</span></div>
+      <div class="section-body">
+        <div class="stack-desc">把同一机位的欠曝、正常、过曝照片合成一张，保留天空高光和暗部细节。建议 2–9 张。</div>
+        <div class="stack-pick">
+          <button class="stack-pick-btn" onclick="stackPick('hdr')">选择包围照片</button>
+          <button class="stack-link" onclick="stackUseCurrent('hdr')">用当前列表</button>
+          <span class="stack-count" id="hdrCount">未选择</span>
+        </div>
+        <div class="stack-files" id="hdrFiles"></div>
+        <div class="stack-opt">
+          <label><input type="checkbox" id="hdrAlign" checked onchange="stackOptionsChanged('hdr')"> 自动对齐</label>
+          <label><input type="checkbox" id="hdrDeghost" checked onchange="stackOptionsChanged('hdr')"> 去鬼影</label>
+          <label><input type="checkbox" id="hdrTone" checked onchange="stackOptionsChanged('hdr')"> 智能影调</label>
+        </div>
+        <div class="stack-opt"><label>输出长边
+          <select id="hdrMaxDim" class="mini-sel" onchange="stackOptionsChanged('hdr')">
+            <option value="6000" selected>6000px</option><option value="4000">4000px</option><option value="2400">2400px</option>
+          </select></label></div>
+        <button class="stack-run" id="hdrRunBtn" onclick="stackDoRun('hdr')" disabled>开始 HDR 合成</button>
+        <div class="stack-status" id="hdrStatus">至少选择 2 张不同曝光的照片；手持拍摄建议保留「自动对齐」。</div>
+        <div class="stack-preview" id="hdrPreview"><img id="hdrPreviewImg" alt="HDR 合成结果"></div>
+        <div class="stack-result-actions" id="hdrActions">
+          <button onclick="stackOpen('hdr')">在编辑器打开</button>
+          <button onclick="stackFolder('hdr')">打开输出文件夹</button>
+          <button onclick="stackClear('hdr')">清空</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="right-section" id="burstStackSection">
+      <div class="section-header"><span>堆栈降噪 <span class="stack-chip">一键自动</span></span><span class="arrow">▼</span></div>
+      <div class="section-body">
+        <div class="stack-desc">同一场景连拍多张，自动对齐后取中位数/抗差均值，压低夜景、长焦和高 ISO 噪点。建议 3–20 张。</div>
+        <div class="stack-pick">
+          <button class="stack-pick-btn" onclick="stackPick('stack')">选择连拍照片</button>
+          <button class="stack-link" onclick="stackUseCurrent('stack')">用当前列表</button>
+          <span class="stack-count" id="stackCount">未选择</span>
+        </div>
+        <div class="stack-files" id="stackFiles"></div>
+        <div class="stack-opt">
+          <label><input type="checkbox" id="stackAlign" checked onchange="stackOptionsChanged('stack')"> 自动对齐</label>
+          <label><input type="checkbox" id="stackTone" onchange="stackOptionsChanged('stack')"> 智能影调</label>
+        </div>
+        <div class="stack-opt"><label>输出长边
+          <select id="stackMaxDim" class="mini-sel" onchange="stackOptionsChanged('stack')">
+            <option value="6000" selected>6000px</option><option value="4000">4000px</option><option value="2400">2400px</option>
+          </select></label></div>
+        <button class="stack-run" id="stackRunBtn" onclick="stackDoRun('stack')" disabled>开始堆栈降噪</button>
+        <div class="stack-status" id="stackStatus">同一机位连拍 3 张以上效果更明显；移动主体建议改用 HDR 去鬼影。</div>
+        <div class="stack-preview" id="stackPreview"><img id="stackPreviewImg" alt="堆栈降噪结果"></div>
+        <div class="stack-result-actions" id="stackActions">
+          <button onclick="stackOpen('stack')">在编辑器打开</button>
+          <button onclick="stackFolder('stack')">打开输出文件夹</button>
+          <button onclick="stackClear('stack')">清空</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="right-section" id="focusStackSection">
+      <div class="section-header"><span>对焦包围合成 <span class="stack-chip">一键自动</span></span><span class="arrow">▼</span></div>
+      <div class="section-body">
+        <div class="stack-desc">微距/风景景深不够时，从近到远各拍一张，自动挑清晰区域合成全景深。建议 2–15 张。</div>
+        <div class="stack-pick">
+          <button class="stack-pick-btn" onclick="stackPick('focus')">选择对焦包围照片</button>
+          <button class="stack-link" onclick="stackUseCurrent('focus')">用当前列表</button>
+          <span class="stack-count" id="focusCount">未选择</span>
+        </div>
+        <div class="stack-files" id="focusFiles"></div>
+        <div class="stack-opt">
+          <label><input type="checkbox" id="focusAlign" checked onchange="stackOptionsChanged('focus')"> 自动对齐（三脚架可关）</label>
+          <label><input type="checkbox" id="focusTone" onchange="stackOptionsChanged('focus')"> 智能影调</label>
+        </div>
+        <div class="stack-opt"><label>输出长边
+          <select id="focusMaxDim" class="mini-sel" onchange="stackOptionsChanged('focus')">
+            <option value="6000" selected>6000px</option><option value="4000">4000px</option><option value="2400">2400px</option>
+          </select></label></div>
+        <button class="stack-run" id="focusRunBtn" onclick="stackDoRun('focus')" disabled>开始对焦合成</button>
+        <div class="stack-status" id="focusStatus">拍摄时只转对焦环、不移动机位；合成后远近都清晰。</div>
+        <div class="stack-preview" id="focusPreview"><img id="focusPreviewImg" alt="对焦包围合成结果"></div>
+        <div class="stack-result-actions" id="focusActions">
+          <button onclick="stackOpen('focus')">在编辑器打开</button>
+          <button onclick="stackFolder('focus')">打开输出文件夹</button>
+          <button onclick="stackClear('focus')">清空</button>
+        </div>
+      </div>
+    </div>
+
     <div class="right-section" id="aiStyleSection">
       <div class="section-header"><span>风格化 <span class="gen-badge">FLUX</span></span><span class="arrow">▼</span></div>
       <div class="section-body">
@@ -5615,11 +5703,186 @@ function albPopup(i, cnt){
     var pb=document.getElementById('aiPortraitBadge'); if(pb) pb.textContent=all+' 项';
   }
 }
+// v2.66 三分组合成：三个独立输入组，互不共享；所有重活交给 ai/hdr_stack.py。
+var _stackTools = {
+  hdr:   { kind:'hdr',   paths:[], names:[], result:null, busy:false },
+  stack: { kind:'stack', paths:[], names:[], result:null, busy:false },
+  focus: { kind:'focus', paths:[], names:[], result:null, busy:false }
+};
+var STACK_LABEL = { hdr:'HDR 合成', stack:'堆栈降噪', focus:'对焦包围合成' };
+var STACK_DEFAULT_STATUS = {
+  hdr:'至少选择 2 张不同曝光的照片；手持拍摄建议保留「自动对齐」。',
+  stack:'同一机位连拍 3 张以上效果更明显；移动主体建议改用 HDR 去鬼影。',
+  focus:'拍摄时只转对焦环、不移动机位；合成后远近都清晰。'
+};
+var STACK_METHOD_LABEL = {
+  'phase+Mertens':'曝光融合',
+  'phase+Mertens(scale-fix)':'曝光融合',
+  'AlignMTB+Mertens':'曝光融合',
+  'mean-fallback':'平均合成',
+  'laplacian-pyramid-focus':'焦点金字塔融合',
+  'median':'中位数堆栈',
+  'sigma-clipped-mean':'抗差均值堆栈',
+  'mean':'平均值堆栈'
+};
+function stackEsc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
+function stackBaseName(p){ return String(p||'').split(/[\\\/]/).pop() || ''; }
+function stackSupported(p){ return /\.(jpe?g|png|bmp|tiff?|webp)$/i.test(String(p||'')); }
+function stackEl(kind,suffix){ return document.getElementById(kind+suffix); }
+function stackSetStatus(kind,msg,cls){
+  var el=stackEl(kind,'Status'); if(!el) return;
+  el.textContent=msg||'';
+  el.classList.toggle('err',cls==='err');
+  el.classList.toggle('ok',cls==='ok');
+}
+function stackHideResult(kind){
+  var pv=stackEl(kind,'Preview'), ac=stackEl(kind,'Actions'), img=stackEl(kind,'PreviewImg');
+  if(pv) pv.classList.remove('on');
+  if(ac) ac.classList.remove('on');
+  if(img) img.removeAttribute('src');
+}
+function stackRender(kind){
+  var st=_stackTools[kind]; if(!st) return;
+  var count=stackEl(kind,'Count'), files=stackEl(kind,'Files'), run=stackEl(kind,'RunBtn');
+  if(count) count.textContent = st.busy ? '合成中…' : (st.paths.length ? (st.paths.length+' 张') : '未选择');
+  if(files){
+    files.innerHTML = st.names.length ? st.names.map(function(n,i){ return (i+1)+'. '+stackEsc(n); }).join('<br>') : '';
+    files.classList.toggle('on',st.names.length>0);
+  }
+  if(run){
+    run.disabled = st.busy || st.paths.length<2;
+    run.textContent = st.busy ? ('正在'+STACK_LABEL[kind]+'…') : ('开始'+STACK_LABEL[kind]);
+  }
+}
+function stackSetInputs(kind,paths,note){
+  var st=_stackTools[kind]; if(!st) return;
+  var arr=(paths||[]).filter(stackSupported);
+  var dropped=(paths||[]).length-arr.length;
+  var cut=false;
+  if(arr.length>30){ arr=arr.slice(0,30); cut=true; }
+  st.paths=arr;
+  st.names=arr.map(stackBaseName);
+  st.result=null; st.busy=false;
+  stackRender(kind); stackHideResult(kind);
+  var extra=[];
+  if(note) extra.push(note);
+  if(dropped>0) extra.push('已忽略 '+dropped+' 个非 JPG/PNG/TIFF/WebP 文件');
+  if(cut) extra.push('最多取前 30 张');
+  if(arr.length<2) stackSetStatus(kind,'已选择 '+arr.length+' 张。'+STACK_LABEL[kind]+'至少需要 2 张。'+(extra.length?'\n'+extra.join('；'):''),'err');
+  else stackSetStatus(kind,'已选择 '+arr.length+' 张，点下方按钮开始一键合成。'+(extra.length?'\n'+extra.join('；'):''),'');
+}
+function stackPick(kind){
+  if(!_stackTools[kind]) return;
+  try{
+    if(!(window.chrome && chrome.webview && chrome.webview.postMessage)){
+      stackSetStatus(kind,'当前预览环境不支持选择本地文件，请在桌面程序中使用。','err'); return;
+    }
+    post('stackpick|'+kind);
+  }catch(e){ stackSetStatus(kind,'打开文件选择器失败：'+e.message,'err'); }
+}
+function stackUseCurrent(kind){
+  var arr=[];
+  try{
+    arr=(window._files||[]).map(function(f){ return f && f.path ? f.path : ''; }).filter(function(p){ return p && stackSupported(p); });
+  }catch(e){}
+  if(!arr.length){ stackSetStatus(kind,'编辑列表里没有可用的 JPG/PNG/TIFF/WebP 图片。','err'); return; }
+  stackSetInputs(kind,arr,'来自当前编辑列表');
+}
+function stackOptionsChanged(kind){
+  var st=_stackTools[kind]; if(!st) return;
+  if(st.result || st.busy){ st.result=null; st.busy=false; stackRender(kind); stackHideResult(kind); stackSetStatus(kind,'参数已修改，请重新合成。',''); }
+}
+function stackDoRun(kind){
+  var st=_stackTools[kind]; if(!st || st.busy) return;
+  if(st.paths.length<2){ stackSetStatus(kind,STACK_LABEL[kind]+'至少需要 2 张照片。','err'); return; }
+  var maxDim=parseInt((stackEl(kind,'MaxDim')||{}).value||'6000',10)||6000;
+  var alignEl=stackEl(kind,'Align');
+  var toneEl=stackEl(kind,'Tone');
+  var payload={
+    paths:st.paths.slice(),
+    mode:kind,
+    align:alignEl?!!alignEl.checked:true,
+    auto_tone:toneEl?!!toneEl.checked:true,
+    max_dim:maxDim
+  };
+  if(kind==='hdr'){
+    var dg=stackEl(kind,'Deghost');
+    payload.deghost=dg?!!dg.checked:true;
+    payload.deghost_strength=0.75;
+  }
+  var first=st.paths[0]||'';
+  var dir=first.replace(/[\\\/][^\\\/]*$/,'') || '.';
+  // 如果当前素材本身就在 _合成 目录里，直接输出到同一目录，避免 _合成\_合成 套娃
+  var outDir = /[\\\/]_合成$/.test(dir) ? dir : dir+'\\_合成';
+  var d=new Date();
+  var stamp=d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0')+'_'+String(d.getHours()).padStart(2,'0')+String(d.getMinutes()).padStart(2,'0')+String(d.getSeconds()).padStart(2,'0');
+  payload.output=outDir+'\\'+kind+'_'+stamp+'.jpg';
+  st.busy=true; st.result=null;
+  stackRender(kind); stackHideResult(kind);
+  stackSetStatus(kind,'正在分析 '+st.paths.length+' 张照片：自动对齐、融合、影调处理。\n大图可能需要 10–60 秒，请稍候…','');
+  try{ post('stackmerge|'+kind+'|'+edxB64(JSON.stringify(payload))); }
+  catch(e){ st.busy=false; stackRender(kind); stackSetStatus(kind,'提交合成任务失败：'+e.message,'err'); }
+}
+function stackApplyFiles(m){
+  var kind=m && m.kind; if(!_stackTools[kind]) return;
+  var arr=(m.files||[]).filter(stackSupported);
+  if(!arr.length){ stackSetStatus(kind,'没有选中可用的图片。','err'); return; }
+  stackSetInputs(kind,arr,'来自文件选择器');
+}
+function stackApplyResult(m){
+  var kind=m && m.kind; var st=_stackTools[kind]; if(!st) return;
+  st.busy=false;
+  if(!m.ok){
+    st.result=null; stackRender(kind); stackHideResult(kind);
+    stackSetStatus(kind,'合成失败：'+(m.error||'未知错误'),'err'); return;
+  }
+  st.result=m.output||'';
+  stackRender(kind);
+  var img=stackEl(kind,'PreviewImg'), pv=stackEl(kind,'Preview'), ac=stackEl(kind,'Actions');
+  if(img && m.preview){ img.src=m.preview; }
+  if(pv) pv.classList.toggle('on',!!(m.preview||m.output));
+  if(ac) ac.classList.add('on');
+  var bits=[];
+  if(m.w && m.h) bits.push(m.w+'×'+m.h);
+  var method=(m.meta && m.meta.method) ? (STACK_METHOD_LABEL[m.meta.method]||m.meta.method) : '';
+  if(method) bits.push(method);
+  if(m.meta && m.meta.aligned) bits.push('已对齐 '+m.meta.aligned+' 张');
+  if(m.ms) bits.push((m.ms/1000).toFixed(1)+' 秒');
+  stackSetStatus(kind,'完成：'+bits.join(' · ')+(m.output?'\n输出：'+m.output:''),'ok');
+}
+function stackOpen(kind){
+  var st=_stackTools[kind]; if(!st||!st.result) return;
+  post('stackopen|'+edxB64(st.result));
+}
+function stackFolder(kind){
+  var st=_stackTools[kind]; if(!st||!st.result) return;
+  post('proopenfolder|'+edxB64(st.result));
+}
+function stackClear(kind){
+  var st=_stackTools[kind]; if(!st) return;
+  st.paths=[]; st.names=[]; st.result=null; st.busy=false;
+  stackRender(kind); stackHideResult(kind);
+  stackSetStatus(kind,STACK_DEFAULT_STATUS[kind]||'','');
+}
+(function(){
+  function onStackMessage(e){
+    var m=e && e.data;
+    if(typeof m==='string'){ try{ m=JSON.parse(m); }catch(_){ return; } }
+    if(!m||!m.type) return;
+    if(m.type==='stack_files') stackApplyFiles(m);
+    else if(m.type==='stack_result') stackApplyResult(m);
+  }
+  if(window.chrome && chrome.webview && chrome.webview.addEventListener) chrome.webview.addEventListener('message', onStackMessage);
+  window.addEventListener('message', onStackMessage);
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',function(){ ['hdr','stack','focus'].forEach(stackRender); });
+  else ['hdr','stack','focus'].forEach(stackRender);
+})();
+
 function edxSectionGroup(s){
   if(!s) return 'basic';
   var id=s.id||'';
   if(id==='lutParamSection') return 'lut';
-  if(id==='tsPanel'||id==='aiStyleSection'||id==='fxEnhanceSection') return 'fx';
+  if(id==='tsPanel'||id==='aiStyleSection'||id==='fxEnhanceSection'||id==='hdrMergeSection'||id==='burstStackSection'||id==='focusStackSection') return 'fx';
   if(id==='aiPortraitSection'||id==='edxBeautySection'||id==='edxIdPhotoSection') return 'portrait';
   if(id==='genEditSection'||id==='aiToolsSection') return 'gen';
   return 'basic';
@@ -5628,7 +5891,7 @@ var EDX_DEFAULT_ORDER={
   lut:['lutParamSection'],
   basic:['edxProSection','edxColorSection'],
   portrait:['edxBeautySection','aiPortraitSection','edxIdPhotoSection'],
-  fx:['tsPanel','fxEnhanceSection','aiStyleSection'],
+  fx:['hdrMergeSection','burstStackSection','focusStackSection','tsPanel','fxEnhanceSection','aiStyleSection'],
   gen:['genEditSection','aiToolsSection']
 };
 var EDX_ORDER_KEY='ibt_edx_section_order_v1';
@@ -6007,6 +6270,44 @@ body.skin-light :is(#aiToolsSection,#aiPortraitSection) .ai-actions button,body.
 body.skin-light :is(#aiToolsSection,#aiPortraitSection) .ai-actions .ai-alt-sm,body.skin-frost :is(#aiToolsSection,#aiPortraitSection) .ai-actions .ai-alt-sm,body.skin-aurora :is(#aiToolsSection,#aiPortraitSection) .ai-actions .ai-alt-sm{background:linear-gradient(180deg,#eef2f7,#dfe6ee) !important;border-color:#b9c4d1 !important;color:#22303f !important;text-shadow:none}
 /* 透明底结果用棋盘格背景，避免误以为白底 */
 .gen-result-pane img.alpha{background-color:#2a2d31;background-image:linear-gradient(45deg,#3a3e43 25%,transparent 25%,transparent 75%,#3a3e43 75%,#3a3e43),linear-gradient(45deg,#3a3e43 25%,transparent 25%,transparent 75%,#3a3e43 75%,#3a3e43);background-size:16px 16px;background-position:0 0,8px 8px}
+/* v2.66 三分组合成：HDR / 堆栈 / 对焦包围共用外观，但各自独立选片与结果 */
+.stack-chip{font-size:9px;font-weight:400;color:#a9d5b8;background:rgba(45,122,80,.25);border:1px solid rgba(99,180,130,.45);border-radius:4px;padding:1px 5px;margin-left:4px}
+.stack-desc{font-size:10.5px;line-height:1.6;color:#9aa6b4;margin:0 0 8px}
+.stack-pick{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.stack-pick-btn{border:1px solid #4b7fae;background:linear-gradient(180deg,#3b7fb3,#2d628f);color:#fff;border-radius:5px;padding:5px 9px;font-size:11px;cursor:pointer}
+.stack-pick-btn:hover{background:linear-gradient(180deg,#478fc5,#3472a2)}
+.stack-link{border:1px solid #454b55;background:#2b2f35;color:#c7d2df;border-radius:5px;padding:5px 8px;font-size:10.5px;cursor:pointer}
+.stack-link:hover{border-color:#69a4d4;color:#fff}
+.stack-count{font-size:10px;color:#9fb2c6;margin-left:auto;white-space:nowrap}
+.stack-files{display:none;margin-top:6px;max-height:54px;overflow:auto;font-size:10px;color:#9aa6b4;background:#181a1e;border:1px solid #30343b;border-radius:5px;padding:5px 7px;line-height:1.55;word-break:break-all}
+.stack-files.on{display:block}
+.stack-opt{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:7px 0 3px;font-size:10.5px;color:#aeb9c6}
+.stack-opt label{display:flex;align-items:center;gap:4px;cursor:pointer;white-space:nowrap}
+.stack-opt .mini-sel{height:23px;font-size:10px;padding:0 4px}
+.stack-run{width:100%;margin-top:7px;padding:7px 8px;border:1px solid #3b78a8;border-radius:6px;background:linear-gradient(180deg,#3b86bd,#28628f);color:#fff;font-size:12px;font-weight:600;cursor:pointer}
+.stack-run:hover{background:linear-gradient(180deg,#4a97ce,#3173a5)}
+.stack-run:disabled{opacity:.42;cursor:default;filter:grayscale(.2)}
+.stack-status{font-size:10px;line-height:1.55;color:#92a0af;margin-top:6px;white-space:pre-wrap;word-break:break-word}
+.stack-status.err{color:#e08a8a}
+.stack-status.ok{color:#8fd4a1}
+.stack-preview{display:none;margin-top:8px;border:1px solid #333941;background:#111317;border-radius:6px;overflow:hidden}
+.stack-preview.on{display:block}
+.stack-preview img{display:block;width:100%;max-height:220px;object-fit:contain}
+.stack-result-actions{display:none;gap:5px;flex-wrap:wrap;margin-top:7px}
+.stack-result-actions.on{display:flex}
+.stack-result-actions button{flex:1 1 auto;border:1px solid #454b55;background:#2b2f35;color:#c7d2df;border-radius:5px;padding:5px 6px;font-size:10.5px;cursor:pointer}
+.stack-result-actions button:hover{border-color:#69a4d4;color:#fff}
+body.skin-light .stack-desc,body.skin-frost .stack-desc,body.skin-aurora .stack-desc{color:#556273}
+body.skin-light .stack-chip,body.skin-frost .stack-chip,body.skin-aurora .stack-chip{color:#1d6b3a;background:#e2f3e8;border-color:#a9d5b8}
+body.skin-light .stack-count,body.skin-frost .stack-count,body.skin-aurora .stack-count{color:#4b5b6d}
+body.skin-light .stack-files,body.skin-frost .stack-files,body.skin-aurora .stack-files{background:#f5f7fa;border-color:#d8dee7;color:#3f4d5d}
+body.skin-light .stack-opt,body.skin-frost .stack-opt,body.skin-aurora .stack-opt{color:#3c4a5a}
+body.skin-light .stack-link,body.skin-frost .stack-link,body.skin-aurora .stack-link{background:#eef2f7;border-color:#c4ced9;color:#263442}
+body.skin-light .stack-status,body.skin-frost .stack-status,body.skin-aurora .stack-status{color:#4a5a6b}
+body.skin-light .stack-status.ok,body.skin-frost .stack-status.ok,body.skin-aurora .stack-status.ok{color:#14612f}
+body.skin-light .stack-status.err,body.skin-frost .stack-status.err,body.skin-aurora .stack-status.err{color:#a81818}
+body.skin-light .stack-preview,body.skin-frost .stack-preview,body.skin-aurora .stack-preview{background:#f2f4f7;border-color:#d5dce5}
+body.skin-light .stack-result-actions button,body.skin-frost .stack-result-actions button,body.skin-aurora .stack-result-actions button{background:#eef2f7;border-color:#c4ced9;color:#263442}
 </style>
 <div id="aiMaskOverlay" onclick="if(event.target===this)aiMaskClose()">
   <div class="ai-mask-box" role="dialog" aria-modal="true" aria-label="智能消除涂抹">
@@ -6668,6 +6969,10 @@ body.skin-light :is(#aiToolsSection,#aiPortraitSection) .ai-actions .ai-alt-sm,b
 })();
 </script>
 </body></html>
+
+
+
+
 
 
 

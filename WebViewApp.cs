@@ -4523,6 +4523,32 @@ namespace ImageBatchTool
                             catch { }
                         }
                         break;
+                    case "stackpick":
+                        {
+                            string kind = parts.Length > 1 ? parts[1] : "hdr";
+                            InvokeUi(() => {
+                                using (var d = new OpenFileDialog())
+                                {
+                                    d.Multiselect = true;
+                                    d.Title = kind == "focus" ? "选择对焦包围照片（远近焦点各一张起）" :
+                                              (kind == "stack" ? "选择连拍照片（建议 3 张以上）" : "选择 HDR 曝光包围照片（亮/中/暗各一张起）");
+                                    d.Filter = "图片|*.jpg;*.jpeg;*.png;*.bmp;*.tif;*.tiff;*.webp";
+                                    if (d.ShowDialog(this) == DialogResult.OK)
+                                    {
+                                        var ser = new System.Web.Script.Serialization.JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+                                        Send("{\"type\":\"stack_files\",\"kind\":" + JsonStr(kind) +
+                                             ",\"files\":" + ser.Serialize(d.FileNames) + "}");
+                                    }
+                                }
+                            });
+                        }
+                        break;
+                    case "stackmerge":
+                        if (parts.Length > 2) StackRun(parts[1], B64Text(parts[2]));
+                        break;
+                    case "stackopen":
+                        if (parts.Length > 1) StackOpenOutput(B64Text(parts[1]));
+                        break;
                     case "proopenfolder":
                         if (parts.Length > 1)
                         {
@@ -4832,6 +4858,135 @@ namespace ImageBatchTool
                 b.Save(ms, LUT.JpegCodec, ep);
                 return Convert.ToBase64String(ms.ToArray());
             }
+        }
+
+        // v2.66：特效页三个独立合成工具的 Python 调用与预览。
+        // 三套输入互不共享，避免 HDR/堆栈/对焦包围共用一个列表时串组。
+        void StackRun(string kind, string cfgJson)
+        {
+            if (string.IsNullOrEmpty(kind)) kind = "hdr";
+            string id = DateTime.Now.ToString("yyyyMMddHHmmssfff") + "_" + Guid.NewGuid().ToString("N").Substring(0, 4);
+            string dir = Path.Combine(Path.GetTempPath(), "ibt_stack");
+            string cfgPath = Path.Combine(dir, "cfg_" + id + ".json");
+            string resPath = Path.Combine(dir, "res_" + id + ".json");
+            var started = DateTime.Now;
+            try { Directory.CreateDirectory(dir); } catch { }
+            ThreadPool.QueueUserWorkItem(_ => {
+                try
+                {
+                    File.WriteAllText(cfgPath, cfgJson ?? "{}", new UTF8Encoding(false));
+                    string err;
+                    string so = PyTools.Run(BeautyRunner.PythonExe, "hdr_stack.py",
+                        new[] { "merge", cfgPath, resPath }, 1200000, out err);
+                    string json = "";
+                    try { if (File.Exists(resPath)) json = File.ReadAllText(resPath, Encoding.UTF8); } catch { }
+                    var ser = new System.Web.Script.Serialization.JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+                    Dictionary<string, object> d = null;
+                    try { d = ser.DeserializeObject(json) as Dictionary<string, object>; } catch { }
+                    bool ok = false;
+                    string output = "", error = "", mode = "", metaJson = "{}";
+                    int ow = 0, oh = 0;
+                    if (d != null)
+                    {
+                        try { ok = d.ContainsKey("ok") && Convert.ToBoolean(d["ok"]); } catch { }
+                        if (d.ContainsKey("output")) output = Convert.ToString(d["output"]);
+                        if (d.ContainsKey("error")) error = Convert.ToString(d["error"]);
+                        if (d.ContainsKey("mode")) mode = Convert.ToString(d["mode"]);
+                        if (d.ContainsKey("w")) { try { ow = Convert.ToInt32(d["w"]); } catch { } }
+                        if (d.ContainsKey("h")) { try { oh = Convert.ToInt32(d["h"]); } catch { } }
+                        if (d.ContainsKey("meta"))
+                        {
+                            try { metaJson = ser.Serialize(d["meta"]); } catch { }
+                        }
+                    }
+                    if (!ok && string.IsNullOrEmpty(error))
+                        error = ((err ?? "").Trim() + " " + (so ?? "").Trim()).Trim();
+                    if (string.IsNullOrEmpty(error)) error = "合成失败，请检查输入图片";
+                    string preview = "";
+                    if (ok && File.Exists(output))
+                    {
+                        try { preview = StackPreview(output); } catch (Exception pe) { Log("合成预览失败: " + pe.Message); }
+                    }
+                    else
+                    {
+                        ok = false;
+                    }
+                    var sb = new StringBuilder();
+                    sb.Append("{\"type\":\"stack_result\",\"kind\":").Append(JsonStr(kind));
+                    sb.Append(",\"ok\":").Append(ok ? "true" : "false");
+                    sb.Append(",\"output\":").Append(JsonStr(output));
+                    sb.Append(",\"mode\":").Append(JsonStr(mode));
+                    sb.Append(",\"w\":").Append(ow).Append(",\"h\":").Append(oh);
+                    sb.Append(",\"meta\":").Append(metaJson);
+                    sb.Append(",\"error\":").Append(JsonStr(error));
+                    sb.Append(",\"preview\":").Append(JsonStr(preview));
+                    sb.Append(",\"ms\":").Append((int)(DateTime.Now - started).TotalMilliseconds);
+                    sb.Append("}");
+                    Send(sb.ToString());
+                    Log("合成完成 kind=" + kind + " ok=" + ok + " ms=" + (int)(DateTime.Now - started).TotalMilliseconds + (ok ? "" : (" err=" + error)));
+                }
+                catch (Exception ex)
+                {
+                    Send("{\"type\":\"stack_result\",\"kind\":" + JsonStr(kind) + ",\"ok\":false,\"error\":" + JsonStr(ex.Message) + ",\"preview\":\"\"}");
+                    Log("合成异常 kind=" + kind + ": " + ex);
+                }
+                finally
+                {
+                    try { if (File.Exists(cfgPath)) File.Delete(cfgPath); } catch { }
+                    try { if (File.Exists(resPath)) File.Delete(resPath); } catch { }
+                }
+            });
+        }
+
+        string StackPreview(string path)
+        {
+            using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            using (var src = Image.FromStream(fs))
+            {
+                int max = 1500;
+                int w = src.Width, h = src.Height;
+                if (Math.Max(w, h) > max)
+                {
+                    double s = (double)max / Math.Max(w, h);
+                    w = Math.Max(1, (int)(w * s));
+                    h = Math.Max(1, (int)(h * s));
+                }
+                using (var bmp = new Bitmap(w, h))
+                using (var g = Graphics.FromImage(bmp))
+                using (var ms = new MemoryStream())
+                {
+                    g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                    g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.HighQuality;
+                    g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
+                    g.DrawImage(src, 0, 0, w, h);
+                    var ep = new EncoderParameters(1);
+                    ep.Param[0] = new EncoderParameter(Encoder.Quality, 88L);
+                    bmp.Save(ms, LUT.JpegCodec, ep);
+                    return "data:image/jpeg;base64," + Convert.ToBase64String(ms.ToArray());
+                }
+            }
+        }
+
+        void StackOpenOutput(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return;
+            InvokeUi(() => {
+                try
+                {
+                    string key = FileKey(path);
+                    int idx = files.FindIndex(x => string.Equals(FileKey(x), key, StringComparison.OrdinalIgnoreCase));
+                    if (idx < 0 && AddFileUnique(path)) idx = files.Count - 1;
+                    if (idx >= 0)
+                    {
+                        selected = idx;
+                        cachedBase = null;
+                        SendState();
+                        QueuePreview();
+                        Send("{\"type\":\"toast\",\"msg\":" + JsonStr("已把合成结果加入编辑列表") + "}");
+                    }
+                }
+                catch (Exception ex) { Log("打开合成结果失败: " + ex.Message); }
+            });
         }
 
         // 原图（拉帘对比用）：未过任何滤镜的缩小预览
