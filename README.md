@@ -2,7 +2,7 @@
 
 Windows 图片批处理与相册管理工具：LUT 滤镜、AI 调色、人像增强、美颜液化、景深虚化、超分、证件照、本地相册与去重。相册和图片编辑是两个可独立安装、独立运行的程序。
 
-当前版本：**v2.64**
+当前版本：**v2.65**
 
 ## 界面预览
 
@@ -21,6 +21,11 @@ Windows 图片批处理与相册管理工具：LUT 滤镜、AI 调色、人像�
 | <a href="assets/gallery/v258/card_15.jpg"><img src="assets/gallery/v258/card_15.jpg" width="420" alt="AI 清晰度增强"></a> | <a href="assets/gallery/v258/card_21.jpg"><img src="assets/gallery/v258/card_21.jpg" width="420" alt="九套皮肤"></a> |
 
 **[查看完整 22 张图文截图 →](SCREENSHOTS.md)**
+
+v2.65 更新：
+
+- 相册大图详情页右侧信息栏支持鼠标滚轮切换：上滚上一张，下滚下一张；只在右侧栏区域生效，主图区域仍保持滚轮缩放、左键拖动和双击复位。
+- 侧栏滚轮带 250ms 节流，避免触控板一次滑动连续跳过多张。
 
 v2.64 更新：
 

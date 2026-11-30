@@ -5353,6 +5353,23 @@ function albVPanEnd(){
     albVReset();
   });
 })();
+// v2.65：大图右侧信息栏单独响应滚轮：上滚上一张，下滚下一张。
+// 只绑定侧栏，不碰主图区域的缩放/拖动；节流避免触控板一次滑动跳过多张。
+(function(){
+  const side=document.querySelector('.alb-view-side');
+  if(!side) return;
+  let last=0;
+  side.addEventListener('wheel', function(e){
+    if(e.ctrlKey || !window._alb || !window._alb.viewerPath) return;
+    if(Math.abs(e.deltaY)<0.5) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const now=Date.now();
+    if(now-last<250) return;
+    last=now;
+    albViewStep(e.deltaY<0?-1:1);
+  }, {passive:false});
+})();
 function albOpenPath(p){
   window._alb.viewerPath=p;
   window._alb.viewerData=null;
