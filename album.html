@@ -392,6 +392,8 @@ body.skin-light .alb-search-cancel { color:#2f6fb8; }
 .alb-opt-sec-title { display:flex; align-items:center; gap:6px; padding:2px 7px 6px; color:#8f959d; font-size:10px; letter-spacing:.3px; }
 .alb-opt-note { color:#76a9df; font-size:9px; border:1px solid #3f5d7e; border-radius:8px; padding:0 5px; line-height:14px; }
 .alb-ctl-row { display:flex; gap:4px; padding:0 5px; }
+.alb-ctl-primary { flex:1.55; }
+.alb-ctl-sub { flex:1; }
 .alb-ctl { flex:1; min-width:0; padding:5px 2px; border:1px solid #4a4c53; border-radius:5px; background:#383a3f; color:#d8dce1; font-size:11px; line-height:18px; cursor:pointer; user-select:none; transition:background .15s ease, border-color .15s ease, box-shadow .15s ease, color .15s ease; }
 .alb-ctl:hover { background:#474a51; color:#fff; border-color:#5c6068; }
 .alb-ctl:active { background:#3f6fb5; border-color:#5b8bd1; }
@@ -1245,19 +1247,15 @@ window.addEventListener('mouseup', function(e) {
           <div class="alb-opt-sec">
             <div class="alb-opt-sec-title">扫描</div>
             <div class="alb-ctl-row">
-              <button class="alb-ctl" id="albScanRestartBtn" onclick="event.stopPropagation();albScanCtl('restart')" title="重新完整扫描相册">重新</button>
-              <button class="alb-ctl" id="albScanStartBtn" onclick="event.stopPropagation();albScanCtl('start')" title="开始扫描相册">开始</button>
-              <button class="alb-ctl" id="albScanPauseBtn" onclick="event.stopPropagation();albScanCtl('pause')" title="暂停当前相册扫描">暂停</button>
-              <button class="alb-ctl" id="albScanResumeBtn" onclick="event.stopPropagation();albScanCtl('resume')" title="继续暂停的相册扫描">继续</button>
+              <button class="alb-ctl alb-ctl-primary" id="albScanMainBtn" onclick="event.stopPropagation();albScanCtl('toggle')" title="开始 / 暂停 / 继续相册扫描">开始</button>
+              <button class="alb-ctl alb-ctl-sub" id="albScanMoreBtn" onclick="event.stopPropagation();albScanCtl('more')" title="扫描进行中可停止；空闲或暂停时可重新扫描">重新</button>
             </div>
           </div>
           <div class="alb-opt-sec">
             <div class="alb-opt-sec-title">标签索引 <span class="alb-opt-note">AI</span></div>
             <div class="alb-ctl-row">
-              <button class="alb-ctl" id="albAiRestartBtn" onclick="event.stopPropagation();albAiCtl('restart')" title="重新启动 AI 标签索引">重新</button>
-              <button class="alb-ctl" id="albAiStartBtn" onclick="event.stopPropagation();albAiCtl('start')" title="立即开始 AI 标签索引">开始</button>
-              <button class="alb-ctl" id="albAiPauseBtn" onclick="event.stopPropagation();albAiCtl('pause')" title="暂停 AI 标签索引">暂停</button>
-              <button class="alb-ctl" id="albAiResumeBtn" onclick="event.stopPropagation();albAiCtl('resume')" title="继续 AI 标签索引">继续</button>
+              <button class="alb-ctl alb-ctl-primary" id="albAiMainBtn" onclick="event.stopPropagation();albAiCtl('toggle')" title="开始 / 暂停 / 继续 AI 标签索引">开始</button>
+              <button class="alb-ctl alb-ctl-sub" id="albAiMoreBtn" onclick="event.stopPropagation();albAiCtl('more')" title="索引进行中可停止；空闲或暂停时可重新启动索引">重新</button>
             </div>
             <div class="alb-opt-perf alb-opt-perf-inline">
               <div class="alb-opt-perf-title"><span>索引性能</span><span id="albPerfNow">均衡</span></div>
@@ -1309,10 +1307,8 @@ window.addEventListener('mouseup', function(e) {
   <div class="alb-person-ctl" id="albPersonCtl" style="display:none">
     <span class="ttl">人物识别</span>
     <div class="alb-ctl-row" id="albFaceCtlRow">
-      <button class="alb-ctl" id="albFaceRestartBtn" onclick="albFaceCtl('restart')" title="清除人物分组缓存并从头分析">重新</button>
-      <button class="alb-ctl" id="albFaceStartBtn" onclick="albFaceCtl('start')" title="开始或继续未完成的人物分析">开始</button>
-      <button class="alb-ctl" id="albFacePauseBtn" onclick="albFaceCtl('pause')" title="暂停人物分析，保留当前进度">暂停</button>
-      <button class="alb-ctl" id="albFaceResumeBtn" onclick="albFaceCtl('resume')" title="继续暂停的人物分析">继续</button>
+      <button class="alb-ctl alb-ctl-primary" id="albFaceMainBtn" onclick="albFaceCtl('toggle')" title="开始 / 暂停 / 继续人物分析">开始</button>
+      <button class="alb-ctl alb-ctl-sub" id="albFaceMoreBtn" onclick="albFaceCtl('more')" title="分析进行中可停止；空闲或暂停时可重新分析">重新</button>
     </div>
     <span class="stat" id="albFaceStat">未开始</span>
     <div class="mgr" id="albPersonMgr" style="display:none">
@@ -2548,7 +2544,9 @@ if (window.chrome && chrome.webview) {
         A.faceBusy = true;
         A.faceDone = Number(m.done) || A.faceDone || 0;
         A.faceTotal = Number(m.total) || A.faceTotal || 0;
-        A.facePaused = (m.phase === 'pausing');
+        // 用户点暂停后，脚本退出前还会补发几条 run 进度；不能把暂停状态刷回“识别中”。
+        if (m.phase === 'pausing') { A.facePaused = true; A.facePauseReq = true; }
+        else { if (!A.facePauseReq) A.facePaused = false; A.faceStopped = false; }
         const sub = document.getElementById('albSub');
         if (sub) sub.textContent = m.phase === 'pausing' ? '人物分析正在暂停…' : (m.phase === 'restarting' ? '正在重新开始人物分析…' : '人物分析 ' + (A.faceDone) + ' / ' + (A.faceTotal));
         albUpdateFaceStatus();
@@ -2556,6 +2554,8 @@ if (window.chrome && chrome.webview) {
       } else if (m.phase === 'pause') {
         A.faceBusy = false;
         A.facePaused = true;
+        A.facePauseReq = false;
+        A.faceStopped = false;
         const sub = document.getElementById('albSub');
         if (sub) sub.textContent = '人物分析已暂停' + ((A.faceDone||A.faceTotal)?' · '+A.faceDone+' / '+A.faceTotal:'');
         albUpdateFaceStatus();
@@ -2568,6 +2568,8 @@ if (window.chrome && chrome.webview) {
       } else if (m.phase === 'done') {
         A.faceBusy = false;
         A.facePaused = false;
+        A.facePauseReq = false;
+        A.faceStopped = false;
         A.faces = { groups: m.groups || [], photos: m.photos || 0, faces: m.faces || 0 };
         if(A.person>=0 && !(A.faces.groups||[]).some(function(g){ return g.id===A.person; })) A.person=-1;
         A.faceDone = Number(m.photos) || 0;
@@ -2579,6 +2581,8 @@ if (window.chrome && chrome.webview) {
       } else if (m.phase === 'stop' || m.phase === 'error') {
         A.faceBusy = false;
         A.facePaused = false;
+        A.facePauseReq = false;
+        if (m.phase === 'stop') A.faceStopped = true;
         albUpdateFaceStatus();
         toastMsg(m.phase === 'stop' ? '已停止人物分析' : ('人物分析失败：' + (m.msg || '')));
       }
@@ -2642,12 +2646,14 @@ if (window.chrome && chrome.webview) {
       post('albfolders');
       // 扫描完成后在后台增量建立 AI 语义/OCR 索引；已索引的文件会跳过，只补新增/变更项。
       post('albaiensureidle');
+      albUpdateRunBtns();
     } else if (m.type === 'albcount') {
       window._alb.scanDone = 0; window._alb.scanTotal = 0; window._alb.scanItems = 0; window._alb.scanRunning = false;
       window._alb.allPaths = null; window._alb.selAllActive = false;
       window._alb.total = m.total || window._alb.total;
       const sub3 = document.getElementById('albSub');
       if (sub3) sub3.textContent = '已自动更新';
+      albUpdateRunBtns();
     } else if (m.type === 'albpage') {
       const items = m.items || [];
       const added = [];
@@ -2678,7 +2684,11 @@ if (window.chrome && chrome.webview) {
         window._alb.pendingScroll = 0;
       }
       if (A2.fullLoading) {
-        if (!added.length || A2.pageOff >= A2.autoTarget) {
+        // v2.63 大库修复：扫描阶段已经流式铺过前 2500 项，第一页 2000 项可能全是
+        // 重复项（added=0）。旧逻辑把 added=0 误判为“全部加载完成”，上万项时只停在
+        // 4500 项不再翻页。是否完成只看页码是否追平总数，不看本页新增数量。
+        const pageFinished = A2.pageOff >= A2.autoTarget || A2.items.length >= A2.total;
+        if (pageFinished || (!added.length && !items.length)) {
           A2.fullLoading = false;
           A2.autoPreload = false;
           A2.dataLoaded = true;
@@ -3655,6 +3665,13 @@ function albScanCtl(action){
   const A=window._alb;
   if(!A) return;
   if(!(A.roots||[]).length){ toastMsg('请先添加相册路径'); return; }
+  if(action==='toggle'){
+    if(A.scanPaused) action='resume';
+    else if(A.scanRunning) action='pause';
+    else action='start';
+  } else if(action==='more'){
+    action=(A.scanRunning && !A.scanPaused) ? 'stop' : 'restart';
+  }
   if(action==='restart'){
     if(!confirm('重新扫描会重新读取全部相册目录，不会删除照片。继续？')) return;
     A.scanPaused=false; A.scanRunning=true;
@@ -3672,6 +3689,12 @@ function albScanCtl(action){
     if(!A.scanPaused){ toastMsg('当前没有暂停的相册扫描'); return; }
     A.scanPaused=false; A.scanRunning=true;
     post('albscanresume');
+  } else if(action==='stop'){
+    if(!A.scanRunning && !A.scanPaused){ toastMsg('当前没有正在进行的相册扫描'); return; }
+    A.scanPaused=true;
+    post('albscanpause');
+    const sub2=document.getElementById('albSub'); if(sub2) sub2.textContent=albScanStatusText();
+    toastMsg('已停止相册扫描');
   }
   albUpdateRunBtns();
 }
@@ -3679,6 +3702,13 @@ function albAiCtl(action){
   const A=window._alb;
   if(!A) return;
   if(!(A.items||[]).length){ toastMsg('相册里还没有照片'); return; }
+  if(action==='toggle'){
+    if(A.aiPaused) action='resume';
+    else if(A.aiIndexing) action='pause';
+    else action='start';
+  } else if(action==='more'){
+    action=(A.aiIndexing && !A.aiPaused) ? 'stop' : 'restart';
+  }
   if(action==='restart'){
     if(!confirm('重新启动 AI 标签索引？已建立的索引会保留，只重新检查新增/变更照片。')) return;
     A.aiPaused=false; A.aiIndexing=true;
@@ -3695,6 +3725,11 @@ function albAiCtl(action){
     A.aiPaused=false; A.aiIndexing=true;
     post('albaiindexresume');
     toastMsg('正在继续标签索引…');
+  } else if(action==='stop'){
+    if(!A.aiIndexing && !A.aiPaused){ toastMsg('当前没有正在进行的标签索引'); return; }
+    A.aiPaused=true;
+    post('albaiindexpause');
+    toastMsg('正在停止标签索引…');
   }
   albUpdateRunBtns();
 }
@@ -3703,57 +3738,81 @@ function albFaceStatusText(){
   if(!A) return '未开始';
   if(A.faceBusy) return A.facePaused ? '已暂停' : '识别中' + (A.faceDone||A.faceTotal ? ' · '+A.faceDone+' / '+A.faceTotal : '');
   if(A.facePaused) return '已暂停';
+  if(A.faceStopped) return '已停止';
   return A.faces ? '已完成' : '未开始';
 }
 function albUpdateFaceStatus(){
   const el=document.getElementById('albFaceStat');
   if(el) el.textContent=albFaceStatusText();
 }
+function albCtlText(id, text){
+  const b=document.getElementById(id);
+  if(b && b.textContent!==text) b.textContent=text;
+}
 function albCtlMark(id, mode){
   const b=document.getElementById(id);
   if(!b) return;
+  const key=mode||'';
+  if(b.dataset.ctlMode===key) return;
+  b.dataset.ctlMode=key;
   b.classList.remove('on','warn','idle');
   if(mode==='run') b.classList.add('on');
   else if(mode==='warn') b.classList.add('on','warn');
   else if(mode==='idle') b.classList.add('on','idle');
 }
-// 让「扫描 / 标签索引 / 人物」四键组里当前状态对应的按钮亮起：
-// 运行中高亮「暂停」，暂停高亮「继续」，未开始高亮「开始」。
+// v2.63：三组扫描控制各收敛为两个按钮。
+// 主按钮随状态在「开始 / 暂停 / 继续」之间切换；副按钮在运行中变为「停止」，
+// 空闲或暂停时显示「重新」。原有的 start/pause/resume/restart 消息保持不变。
 function albUpdateRunBtns(){
   const A=window._alb;
   if(!A) return;
-  ['albScanRestartBtn','albScanStartBtn','albScanPauseBtn','albScanResumeBtn'].forEach(function(id){ albCtlMark(id, ''); });
-  if(A.scanPaused) albCtlMark('albScanResumeBtn','warn');
-  else if(A.scanRunning) albCtlMark('albScanPauseBtn','run');
-  else if(!A.scanDone) albCtlMark('albScanStartBtn','idle');
+  const scanRunning=!!A.scanRunning && !A.scanPaused;
+  albCtlText('albScanMainBtn', A.scanPaused ? '继续' : (A.scanRunning ? '暂停' : '开始'));
+  albCtlText('albScanMoreBtn', scanRunning ? '停止' : '重新');
+  albCtlMark('albScanMainBtn', A.scanPaused ? 'warn' : (A.scanRunning ? 'run' : (!A.scanDone ? 'idle' : '')));
+  albCtlMark('albScanMoreBtn', '');
 
-  ['albAiRestartBtn','albAiStartBtn','albAiPauseBtn','albAiResumeBtn'].forEach(function(id){ albCtlMark(id, ''); });
-  if(A.aiPaused) albCtlMark('albAiResumeBtn','warn');
-  else if(A.aiIndexing) albCtlMark('albAiPauseBtn','run');
-  else if(!A.aiReady) albCtlMark('albAiStartBtn','idle');
+  const aiRunning=!!A.aiIndexing && !A.aiPaused;
+  albCtlText('albAiMainBtn', A.aiPaused ? '继续' : (A.aiIndexing ? '暂停' : '开始'));
+  albCtlText('albAiMoreBtn', aiRunning ? '停止' : '重新');
+  albCtlMark('albAiMainBtn', A.aiPaused ? 'warn' : (A.aiIndexing ? 'run' : (!A.aiReady ? 'idle' : '')));
+  albCtlMark('albAiMoreBtn', '');
 
-  ['albFaceRestartBtn','albFaceStartBtn','albFacePauseBtn','albFaceResumeBtn'].forEach(function(id){ albCtlMark(id, ''); });
-  if(A.facePaused) albCtlMark('albFaceResumeBtn','warn');
-  else if(A.faceBusy) albCtlMark('albFacePauseBtn','run');
-  else if(!A.faces) albCtlMark('albFaceStartBtn','idle');
+  const faceRunning=!!A.faceBusy && !A.facePaused;
+  albCtlText('albFaceMainBtn', A.facePaused ? '继续' : (A.faceBusy ? '暂停' : '开始'));
+  albCtlText('albFaceMoreBtn', faceRunning ? '停止' : '重新');
+  albCtlMark('albFaceMainBtn', A.facePaused ? 'warn' : (A.faceBusy ? 'run' : (!A.faces ? 'idle' : '')));
+  albCtlMark('albFaceMoreBtn', '');
 }
 function albFaceCtl(action){
   const A=window._alb;
   if(!A) return;
   if(!(A.items||[]).length){ toastMsg('相册里还没有照片'); return; }
+  if(action==='toggle'){
+    if(A.facePaused) action='resume';
+    else if(A.faceBusy) action='pause';
+    else action='start';
+  } else if(action==='more'){
+    action=(A.faceBusy && !A.facePaused) ? 'stop' : 'restart';
+  }
   if(action==='restart'){
     if(!confirm('重新分析会清除当前人物分组缓存，并从第一张照片重新识别，不会修改原图。继续？')) return;
-    A.faces=null; A.faceBusy=true; A.facePaused=false; A.faceDone=0; A.faceTotal=0; A.person=-1;
+    A.faces=null; A.faceBusy=true; A.facePaused=false; A.facePauseReq=false; A.faceStopped=false; A.faceDone=0; A.faceTotal=0; A.person=-1;
     post('albfacesrestart');
   } else if(action==='start'){
     if(A.faceBusy && !A.facePaused){ toastMsg('人物分析正在进行'); return; }
-    A.faceBusy=true; A.facePaused=false; post('albfacesstart');
+    A.faceBusy=true; A.facePaused=false; A.facePauseReq=false; A.faceStopped=false; post('albfacesstart');
   } else if(action==='pause'){
     if(!A.faceBusy){ toastMsg('当前没有正在进行的人物分析'); return; }
-    A.facePaused=true; post('albfacespause');
+    A.facePaused=true; A.facePauseReq=true; A.faceStopped=false; post('albfacespause');
   } else if(action==='resume'){
-    if(A.faceBusy && A.facePaused){ A.facePaused=false; post('albfacesresume'); }
-    else { A.faceBusy=true; A.facePaused=false; post('albfacesstart'); }
+    if(A.faceBusy && A.facePaused){ A.facePaused=false; A.facePauseReq=false; A.faceStopped=false; post('albfacesresume'); }
+    else { A.faceBusy=true; A.facePaused=false; A.facePauseReq=false; A.faceStopped=false; post('albfacesstart'); }
+  } else if(action==='stop'){
+    if(!A.faceBusy){ toastMsg('当前没有正在进行的人物分析'); return; }
+    A.faceBusy=false; A.facePaused=false; A.facePauseReq=false; A.faceStopped=true;
+    post('albfacesstop');
+    toastMsg('已停止人物分析');
   }
   albUpdateFaceStatus();
   albUpdateRunBtns();
@@ -3884,6 +3943,7 @@ function albSetTab(tab){
   A.animSwitch=true;
   if(tab==='map') A.fitted=false;
   if(tab!=='person') A.person=-1;
+  if(tab!=='person'){ const pe=document.getElementById('albPerson'); if(pe) pe.style.display='none'; }
   if(tab!=='device') A.device='';
   const me=document.getElementById('albMap'); if(me && tab!=='map') me.style.display='none';
   document.querySelectorAll('.alb-tab').forEach(function(x){ x.classList.toggle('on', x.dataset.tab===tab); });

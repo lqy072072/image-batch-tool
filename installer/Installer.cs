@@ -64,7 +64,7 @@ namespace ImageBatchInstaller
             StartPosition = FormStartPosition.CenterScreen;
             BackColor = BgColor;
             ForeColor = TextColor;
-            Text = "图片批处理工具 v2.62";
+            Text = "图片批处理工具 v2.63";
             DoubleBuffered = true;
 
             ApplyWindowRoundedRegion();
@@ -104,7 +104,7 @@ namespace ImageBatchInstaller
             AddCloseCircle(16, 12);
 
             var titleText = new Label();
-            titleText.Text = "图片批处理工具 v2.62 安装向导";
+            titleText.Text = "图片批处理工具 v2.63 安装向导";
             titleText.ForeColor = SubTextColor;
             titleText.Font = new Font("微软雅黑", 9f);
             titleText.AutoSize = false;
@@ -372,25 +372,42 @@ namespace ImageBatchInstaller
                 done.Text = "  「" + names + "」已成功安装到：\n\n  " + installPath + "\n\n  各模块位于独立子文件夹，可分别启动、互不依赖；\n  未勾选的组件不会被安装。\n\n  点击\"完成\"退出安装向导。";
                 done.Font = new Font("微软雅黑", 10.5f);
                 done.ForeColor = TextColor;
-                done.SetBounds(0, 26, bodyPanel.Width, 240);
+                done.SetBounds(0, 26, bodyPanel.Width, 160);
                 bodyPanel.Controls.Add(done);
 
-                var launch = new CheckBox();
-                launch.Text = "立即启动已安装的程序";
-                launch.Checked = true;
-                launch.Font = new Font("微软雅黑", 9.5f);
-                launch.ForeColor = TextColor;
-                launch.BackColor = BgColor;
-                launch.SetBounds(28, 185, 300, 26);
-                launch.Name = "launch";
-                bodyPanel.Controls.Add(launch);
+                // v2.63：相册与图片编辑是两个独立程序。安装完成页不再用
+                // “一键启动已安装的程序”同时拉起两个窗口，改为两个独立勾选项，
+                // 默认都不勾选；用户点桌面图标时只会启动对应模块。
+                CheckBox launchAlbum = null, launchEdit = null;
+                if (pendingAlbum)
+                {
+                    launchAlbum = new CheckBox();
+                    launchAlbum.Text = "完成后启动相册";
+                    launchAlbum.Checked = false;
+                    launchAlbum.Font = new Font("微软雅黑", 9.2f);
+                    launchAlbum.ForeColor = TextColor;
+                    launchAlbum.BackColor = BgColor;
+                    launchAlbum.SetBounds(28, 196, 210, 26);
+                    bodyPanel.Controls.Add(launchAlbum);
+                    launchAlbum.BringToFront();
+                }
+                if (pendingEdit)
+                {
+                    launchEdit = new CheckBox();
+                    launchEdit.Text = "完成后启动图片编辑";
+                    launchEdit.Checked = false;
+                    launchEdit.Font = new Font("微软雅黑", 9.2f);
+                    launchEdit.ForeColor = TextColor;
+                    launchEdit.BackColor = BgColor;
+                    launchEdit.SetBounds(pendingAlbum ? 246 : 28, 196, 240, 26);
+                    bodyPanel.Controls.Add(launchEdit);
+                    launchEdit.BringToFront();
+                }
 
                 nextBtn.Click -= OnNext;
                 nextBtn.Click += delegate {
-                    if (launch.Checked) {
-                        try { if (pendingAlbum) Process.Start(Path.Combine(installPath, "相册", "相册.exe")); } catch {}
-                        try { if (pendingEdit) Process.Start(Path.Combine(installPath, "图片编辑", "图片编辑.exe")); } catch {}
-                    }
+                    try { if (launchAlbum != null && launchAlbum.Checked) Process.Start(Path.Combine(installPath, "相册", "相册.exe")); } catch {}
+                    try { if (launchEdit != null && launchEdit.Checked) Process.Start(Path.Combine(installPath, "图片编辑", "图片编辑.exe")); } catch {}
                     Close();
                 };
             }
@@ -609,7 +626,7 @@ namespace ImageBatchInstaller
         void WriteRootReadme(string targetPath, bool album, bool edit)
         {
             var sb = new StringBuilder();
-            sb.AppendLine("图片批处理工具 v2.62");
+            sb.AppendLine("图片批处理工具 v2.63");
             sb.AppendLine();
             if (album) sb.AppendLine("相册：相册\\相册.exe");
             if (edit) sb.AppendLine("图片编辑：图片编辑\\图片编辑.exe");
@@ -639,8 +656,8 @@ namespace ImageBatchInstaller
             using (RegistryKey k = Registry.CurrentUser.CreateSubKey(baseKey + "\\" + keyName))
             {
                 if (k == null) return;
-                k.SetValue("DisplayName", "图片批处理工具 v2.62（" + component + "）");
-                k.SetValue("DisplayVersion", "2.62");
+                k.SetValue("DisplayName", "图片批处理工具 v2.63（" + component + "）");
+                k.SetValue("DisplayVersion", "2.63");
                 k.SetValue("Publisher", "純潔の工口君");
                 k.SetValue("InstallLocation", targetPath);
                 k.SetValue("DisplayIcon", iconPath);

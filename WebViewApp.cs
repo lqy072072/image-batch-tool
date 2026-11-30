@@ -9324,6 +9324,7 @@ namespace ImageBatchTool
                 var faceKeys = new HashSet<string>();
                 int facesTotal = 0;
                 long lastPartialTicks = 0;
+                long lastProgressTicks = 0;
                 bool partialDirty = false;
                 string line;
                 var so = proc.StandardOutput;
@@ -9334,7 +9335,19 @@ namespace ImageBatchTool
                     if (f.Length < 2) continue;
                     if (f[0] == "P" && f.Length >= 3)
                     {
-                        Send("{\"type\":\"albfaces\",\"phase\":\"run\",\"done\":" + f[1] + ",\"total\":" + f[2] + "}");
+                        // v2.63 大库性能：人脸脚本每张照片都会输出 P 行，上万张时
+                        // 逐条同步 PostWebMessage 会灌满 WebView2 消息队列，导致界面假死。
+                        // 这里只做进度节流（250ms 一条），不改变识别流程和最终结果。
+                        int pDone, pTotal;
+                        if (int.TryParse(f[1], out pDone) && int.TryParse(f[2], out pTotal))
+                        {
+                            long pNow = DateTime.UtcNow.Ticks;
+                            if (pDone >= pTotal || pNow - lastProgressTicks >= 250 * TimeSpan.TicksPerMillisecond)
+                            {
+                                Send("{\"type\":\"albfaces\",\"phase\":\"run\",\"done\":" + pDone + ",\"total\":" + pTotal + "}");
+                                lastProgressTicks = pNow;
+                            }
+                        }
                     }
                     else if (f[0] == "G" && f.Length >= 3)
                     {
@@ -12479,6 +12492,8 @@ namespace ImageBatchTool
                 var p = new Process();
                 p.StartInfo = psi;
                 p.EnableRaisingEvents = true;
+                long lastAiProgressTicks = 0;
+                string lastAiPhase = "";
                 p.OutputDataReceived += (s, e) =>
                 {
                     if (string.IsNullOrEmpty(e.Data)) return;
@@ -12508,13 +12523,24 @@ namespace ImageBatchTool
                             aiIndexRunning = false;
                             aiIndexUnavailable = true;
                         }
-                        Send("{\"type\":\"albaiindex\",\"phase\":" + JsonStr(phase) +
-                             ",\"done\":" + Math.Max(0, done) + ",\"total\":" + Math.Max(0, total) +
-                             ",\"count\":" + Math.Max(0, count) + ",\"added\":" + Math.Max(0, added) +
-                             ",\"ocr_added\":" + Math.Max(0, ocrAdded) +
-                             ",\"obj_added\":" + Math.Max(0, objAdded) +
-                             ",\"ocr\":" + Math.Max(0, ocrFlag) +
-                             ",\"obj\":" + Math.Max(0, objFlag) + "}");
+                        // v2.63 大库性能：索引脚本会逐张输出 run 进度，上万张时
+                        // 逐条同步 PostWebMessage 会堆满前端消息队列。run 阶段节流到 250ms，
+                        // done/error/ready 等状态转换仍立即发送。
+                        long aiNow = DateTime.UtcNow.Ticks;
+                        bool aiSend = phase != "run" || lastAiPhase != "run" ||
+                                      aiNow - lastAiProgressTicks >= 250 * TimeSpan.TicksPerMillisecond;
+                        if (aiSend)
+                        {
+                            Send("{\"type\":\"albaiindex\",\"phase\":" + JsonStr(phase) +
+                                 ",\"done\":" + Math.Max(0, done) + ",\"total\":" + Math.Max(0, total) +
+                                 ",\"count\":" + Math.Max(0, count) + ",\"added\":" + Math.Max(0, added) +
+                                 ",\"ocr_added\":" + Math.Max(0, ocrAdded) +
+                                 ",\"obj_added\":" + Math.Max(0, objAdded) +
+                                 ",\"ocr\":" + Math.Max(0, ocrFlag) +
+                                 ",\"obj\":" + Math.Max(0, objFlag) + "}");
+                            lastAiProgressTicks = aiNow;
+                        }
+                        lastAiPhase = phase;
                         // 第一批图片写完索引后再启动查询进程，避免只加载到空索引。
                         if (phase == "run" && (added > 0 || ocrAdded > 0 || objAdded > 0) && aiQueryProc == null) AiStartServer();
                         if (phase == "done")
