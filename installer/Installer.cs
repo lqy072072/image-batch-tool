@@ -64,7 +64,7 @@ namespace ImageBatchInstaller
             StartPosition = FormStartPosition.CenterScreen;
             BackColor = BgColor;
             ForeColor = TextColor;
-            Text = "图片批处理工具 v2.73";
+            Text = "图片批处理工具 v2.74";
             DoubleBuffered = true;
 
             ApplyWindowRoundedRegion();
@@ -104,7 +104,7 @@ namespace ImageBatchInstaller
             AddCloseCircle(16, 12);
 
             var titleText = new Label();
-            titleText.Text = "图片批处理工具 v2.73 安装向导";
+            titleText.Text = "图片批处理工具 v2.74 安装向导";
             titleText.ForeColor = SubTextColor;
             titleText.Font = new Font("微软雅黑", 9f);
             titleText.AutoSize = false;
@@ -215,7 +215,7 @@ namespace ImageBatchInstaller
             {
                 subtitleLabel.Text = "安装向导";
                 var welcome = new Label();
-                welcome.Text = "版本 2.73\n\n点击\"下一步\"继续安装，或\"取消\"退出安装。";
+                welcome.Text = "版本 2.74\n\n点击\"下一步\"继续安装，或\"取消\"退出安装。";
                 welcome.Font = new Font("微软雅黑", 10.5f);
                 welcome.ForeColor = TextColor;
                 welcome.BackColor = BgColor;
@@ -597,13 +597,13 @@ namespace ImageBatchInstaller
         }
 
         // 只清可再生的缓存：AI 索引、相册扫描索引、WebView2 页面缓存。
-        // 高于 2.72 的重复安装不再清，避免每次升级都重扫大库；2.72 自身重装仍清一次以修复旧缓存。
+        // 高于 2.73 的重复安装不再清，避免每次升级都重扫大库；2.73 及以下升级仍清一次以修复旧缓存。
         void CleanStaleModuleCaches(string targetPath, bool album, bool edit)
         {
             try
             {
                 Version existing = ReadInstalledVersion();
-                if (existing != null && existing > new Version(2, 72)) return;
+                if (existing != null && existing > new Version(2, 73)) return;
                 string[] dirs;
                 if (album && edit)
                 {
@@ -723,7 +723,7 @@ namespace ImageBatchInstaller
         void WriteRootReadme(string targetPath, bool album, bool edit)
         {
             var sb = new StringBuilder();
-            sb.AppendLine("图片批处理工具 v2.73");
+            sb.AppendLine("图片批处理工具 v2.74");
             sb.AppendLine();
             if (album) sb.AppendLine("相册：相册\\相册.exe");
             if (edit) sb.AppendLine("图片编辑：图片编辑\\图片编辑.exe");
@@ -753,8 +753,8 @@ namespace ImageBatchInstaller
             using (RegistryKey k = Registry.CurrentUser.CreateSubKey(baseKey + "\\" + keyName))
             {
                 if (k == null) return;
-                k.SetValue("DisplayName", "图片批处理工具 v2.73（" + component + "）");
-                k.SetValue("DisplayVersion", "2.73");
+                k.SetValue("DisplayName", "图片批处理工具 v2.74（" + component + "）");
+                k.SetValue("DisplayVersion", "2.74");
                 k.SetValue("Publisher", "純潔の工口君");
                 k.SetValue("InstallLocation", targetPath);
                 k.SetValue("DisplayIcon", iconPath);

@@ -21,6 +21,7 @@ import itertools
 import json
 import math
 import os
+import random
 import re
 import shutil
 import subprocess
@@ -417,6 +418,227 @@ def boost_style(style, strength=1.0):
     return q
 
 
+# ---------------------------------------------------------------------------
+# v2.74：每张图重新生成的自适应风格
+# ---------------------------------------------------------------------------
+ADAPTIVE_MOODS = [
+    "雾", "暮", "晨", "霜", "潮", "砂", "苔", "松", "月", "野", "风", "烟",
+    "琥珀", "青铜", "银灰", "海盐", "雨", "星", "岩", "棉",
+]
+ADAPTIVE_COLORS = [
+    "青", "蓝", "灰", "金", "褐", "绿", "紫", "暖", "冷", "白", "墨", "霞",
+]
+ADAPTIVE_TEXTURES = [
+    "柔光", "暗调", "薄雾", "余晖", "颗粒", "冷影", "暖影", "高光",
+    "低饱和", "褪色", "夜色", "晨光", "微光", "深褐", "银调", "潮汐",
+]
+
+
+def _clampf(v, lo, hi):
+    return max(float(lo), min(float(hi), float(v)))
+
+
+def _adaptive_base_style(st, scene):
+    """从当前图的真实统计得到一个中性的“本图校正”起点。
+
+    这不是固定配方：曝光、对比、饱和、色温、暗部/高光都以当前图像素统计
+    为基准；后面的 8 个方向只在这个起点周围重新采样。
+    """
+    median = float(st.get("median", 0.5))
+    contrast = float(st.get("contrast", 0.60))
+    sat = float(st.get("saturation", 0.32))
+    warmth = float(st.get("warmth", 0.0))
+    p5 = float(st.get("p5", 0.05))
+    p95 = float(st.get("p95", 0.95))
+    portrait = scene == "portrait"
+
+    exposure = _clampf(1.0 + (0.50 - median) * 0.28, 0.92, 1.10)
+    contrast_base = _clampf(1.0 + (0.60 - contrast) * 0.30, 0.96, 1.16)
+    sat_base = _clampf(1.0 + (0.34 - sat) * 0.55, 0.84, 1.16)
+    if portrait:
+        sat_base = min(sat_base, 1.08)
+    shadows = _clampf((0.065 - p5) * 0.45, 0.0, 0.045)
+    highlights = _clampf(-max(0.0, p95 - 0.90) * 0.45, -0.045, 0.0)
+    return {
+        "exposure": round(exposure, 5),
+        "contrast": round(contrast_base, 5),
+        "saturation": round(sat_base, 5),
+        "warmth": round(_clampf(-warmth * 0.22, -0.028, 0.028), 5),
+        "tint": 0.0,
+        "shadows": round(shadows, 5),
+        "highlights": round(highlights, 5),
+        "gamma": 1.0,
+        "fade": round(_clampf(0.018 + max(0.0, 0.36 - sat) * 0.10, 0.0, 0.075), 5),
+        "sh": (0.0, 0.0, 0.0),
+        "hi": (0.0, 0.0, 0.0),
+    }
+
+
+def _adaptive_sample_style(rng, base, st, scene):
+    """在图像自适应起点周围采样一个全新的连续配方，不做固定配方查表。"""
+    portrait = scene == "portrait"
+    sat_hi = 1.06 if portrait else 1.28
+    temp = rng.choice((-1.0, -0.55, 0.0, 0.55, 1.0))
+    tone = rng.uniform(-1.0, 1.0)
+
+    style = {
+        "exposure": _clampf(base["exposure"] + rng.uniform(-0.032, 0.038) + temp * 0.005, 0.90, 1.13),
+        "contrast": _clampf(base["contrast"] + tone * 0.055 + rng.uniform(-0.032, 0.032), 0.86, 1.30),
+        "saturation": _clampf(base["saturation"] * (1.0 + temp * 0.045 + rng.uniform(-0.055, 0.055)), 0.58, sat_hi),
+        "warmth": _clampf(base["warmth"] + temp * 0.013 + rng.uniform(-0.014, 0.014), -0.068, 0.068),
+        "tint": _clampf(rng.uniform(-0.017, 0.017), -0.030, 0.030),
+        "shadows": _clampf(base["shadows"] + max(0.0, tone) * 0.012 + rng.uniform(-0.010, 0.025), 0.0, 0.082),
+        "highlights": _clampf(base["highlights"] - max(0.0, tone) * 0.014 + rng.uniform(-0.025, 0.012), -0.082, 0.025),
+        "gamma": _clampf(1.0 + rng.uniform(-0.055, 0.055), 0.90, 1.10),
+        "fade": _clampf(base["fade"] + rng.uniform(0.0, 0.055), 0.0, 0.145),
+        "sh": (
+            _clampf(rng.uniform(-0.018, 0.018) + style_warm_bias(temp), -0.04, 0.04),
+            _clampf(rng.uniform(-0.012, 0.012), -0.03, 0.03),
+            _clampf(rng.uniform(-0.018, 0.018) - style_warm_bias(temp), -0.04, 0.04),
+        ),
+        "hi": (
+            _clampf(rng.uniform(-0.012, 0.022) + style_warm_bias(temp), -0.04, 0.04),
+            _clampf(rng.uniform(-0.010, 0.014), -0.03, 0.03),
+            _clampf(rng.uniform(-0.022, 0.012) - style_warm_bias(temp), -0.04, 0.04),
+        ),
+    }
+    return {k: (tuple(round(x, 5) for x in v) if isinstance(v, tuple) else round(float(v), 5))
+            for k, v in style.items()}
+
+
+def style_warm_bias(temp):
+    return 0.006 * float(temp)
+
+
+def _adaptive_signature(style):
+    return (
+        float(style.get("exposure", 1.0)),
+        float(style.get("contrast", 1.0)),
+        float(style.get("saturation", 1.0)),
+        float(style.get("warmth", 0.0)),
+        float(style.get("tint", 0.0)),
+        float(style.get("shadows", 0.0)),
+        float(style.get("highlights", 0.0)),
+        float(style.get("gamma", 1.0)),
+        float(style.get("fade", 0.0)),
+    )
+
+
+def _adaptive_distance(a, b):
+    # 归一化到同一量级，避免 exposure/gamma 的小差异被忽视。
+    weights = (3.0, 2.4, 2.0, 2.2, 1.6, 1.4, 1.4, 1.0, 1.6)
+    return math.sqrt(sum((((x - y) * w) ** 2) for x, y, w in zip(a, b, weights)))
+
+
+def _adaptive_name(style, st, rng, used, avoid=None):
+    avoid = avoid or set()
+    used_textures = {str(n).split("·")[-1] for n in used if "·" in str(n)}
+    moods = list(ADAPTIVE_MOODS)
+    colors = list(ADAPTIVE_COLORS)
+    textures = list(ADAPTIVE_TEXTURES)
+    if float(st.get("median", 0.5)) < 0.42:
+        moods += ["夜", "暮", "暗", "墨"]
+    elif float(st.get("median", 0.5)) > 0.62:
+        moods += ["晨", "晴", "昼", "白"]
+    if float(st.get("saturation", 0.32)) < 0.26:
+        colors += ["灰", "银", "雾"]
+    elif float(st.get("saturation", 0.32)) > 0.46:
+        colors += ["霞", "潮", "琥珀"]
+    if float(style.get("warmth", 0.0)) > 0.015:
+        colors += ["金", "暖", "褐"]
+    elif float(style.get("warmth", 0.0)) < -0.012:
+        colors += ["冷", "青", "蓝"]
+
+    for _ in range(80):
+        name = rng.choice(moods) + rng.choice(colors) + "·" + rng.choice(textures)
+        head = name.split("·")[0]
+        if any(head[i] == head[i + 1] for i in range(len(head) - 1)):
+            continue
+        if len(head) >= 4 and head[:2] == head[2:4]:
+            continue
+        texture = name.split("·")[-1]
+        if texture in used_textures:
+            continue
+        if name not in STYLES and name not in used and name not in avoid:
+            return name
+    n = 1
+    while ("新调·%02d" % n) in used or ("新调·%02d" % n) in avoid:
+        n += 1
+    return "新调·%02d" % n
+
+
+def _adaptive_desc(style):
+    tags = []
+    warm = float(style.get("warmth", 0.0))
+    sat = float(style.get("saturation", 1.0))
+    con = float(style.get("contrast", 1.0))
+    if warm > 0.015:
+        tags.append("暖调")
+    elif warm < -0.012:
+        tags.append("冷调")
+    if sat < 0.90:
+        tags.append("低饱和")
+    elif sat > 1.08:
+        tags.append("浓彩")
+    if con > 1.12:
+        tags.append("硬朗")
+    elif con < 0.97:
+        tags.append("柔和")
+    if float(style.get("fade", 0.0)) > 0.065:
+        tags.append("轻褪色")
+    return "本图专属 · " + (" / ".join(tags) if tags else "均衡影调")
+
+
+def adaptive_style_plan(info, seed=0, count=8, avoid_names=None):
+    """按当前图像统计重新生成一组连续风格，不复用固定 STYLES 配方。"""
+    st = info.get("stats") or {}
+    scene = info.get("scene") or "generic"
+    base = _adaptive_base_style(st, scene)
+    rng = random.Random(int(seed) & 0x7FFFFFFF if seed else int(time.time_ns() & 0x7FFFFFFF))
+    fixed_sigs = [_adaptive_signature(s) for s in STYLES.values()]
+    avoid = set(str(x) for x in (avoid_names or []) if x)
+    chosen = []
+
+    for _ in range(500):
+        style = _adaptive_sample_style(rng, base, st, scene)
+        sig = _adaptive_signature(style)
+        if min(_adaptive_distance(sig, f) for f in fixed_sigs) < 0.012:
+            continue
+        if any(_adaptive_distance(sig, _adaptive_signature(x)) < 0.028 for x in chosen):
+            continue
+        chosen.append(style)
+        if len(chosen) >= count:
+            break
+
+    # 极端低对比/纯色图可能很难找到足够远的点；放宽固定配方距离，仍保持组内差异。
+    while len(chosen) < count:
+        style = _adaptive_sample_style(rng, base, st, scene)
+        sig = _adaptive_signature(style)
+        if all(_adaptive_distance(sig, _adaptive_signature(x)) > 0.012 for x in chosen):
+            chosen.append(style)
+
+    used = set()
+    out = []
+    for style in chosen[:count]:
+        name = _adaptive_name(style, st, rng, used, avoid)
+        used.add(name)
+        out.append({"name": name, "style": style, "desc": _adaptive_desc(style)})
+    return out
+
+
+def protect_adaptive_target(src, target, boxes=None):
+    """把自适应风格限制在肤色、高光和暗部安全范围内，避免脏脸/死黑/死白。"""
+    skin = skin_mask(src, boxes)
+    if float(skin.mean()) > 0.002:
+        keep = 0.40 + 0.60 * (1.0 - skin[:, :, None])
+        target = src * (1.0 - keep) + target * keep
+    l = luma(src)[..., None]
+    protect = np.clip((l - 0.88) / 0.12, 0, 1) + np.clip((0.10 - l) / 0.10, 0, 1)
+    target = target * (1.0 - protect * 0.45) + src * (protect * 0.45)
+    return clip01(target)
+
+
+
 def artistic_grade(rgb, amount=0.0, preserve_bw=False):
     """在已套用风格的目标图上加一层艺术调色：S 曲线、分离色调、轻褪色。
 
@@ -717,6 +939,18 @@ def run(cfg):
     if mode not in ("reference", "auto", "text"):
         mode = "auto"
 
+    style_mode = str(cfg.get("style_mode") or "").strip().lower()
+    if style_mode not in ("fixed", "adaptive"):
+        style_mode = "adaptive" if cfg.get("adaptive") is True else "fixed"
+    adaptive = mode == "auto" and style_mode == "adaptive"
+    try:
+        seed = int(cfg.get("seed") or 0)
+    except Exception:
+        seed = 0
+    avoid_names = cfg.get("avoid_names") or []
+    if not isinstance(avoid_names, list):
+        avoid_names = []
+
     def num(key, default):
         try:
             return float(cfg.get(key, default))
@@ -759,6 +993,7 @@ def run(cfg):
     custom_style = None
     prompt_label = ""
     plan_targets = None
+    adaptive_plans = None
     if mode == "reference":
         ref_path = (cfg.get("reference") or "").strip()
         ref = load_rgb(ref_path)
@@ -805,34 +1040,61 @@ def run(cfg):
             for name in names[:3]:
                 plans.append((name, 1.0, "按文字方向生成的本地色彩目标"))
     else:  # auto
-        names = info["suggestions"][:8]
-        if flux_path:
-            ref = load_rgb(flux_path)
-            base_target = palette_target(src, ref, 0.80, boxes) if ref is not None else None
-            if base_target is not None:
-                base_target = artistic_grade(base_target, art)
-            plans = [(name, 1.0, "AI 场景识别 + 本地 FLUX 目标 + " + name + " 方向") for name in names]
-            # FLUX 只给一个目标，再与 8 个本地方向混合，仍然给出 8 个可比较的候选。
-            if base_target is not None:
-                plan_targets = []
-                for name in names:
-                    st = boost_style(STYLES.get(name, STYLES["自然通透"]), style_strength)
-                    local = artistic_grade(apply_style(src, st), art,
-                                           preserve_bw=(float(st.get("saturation", 1.0)) < 0.05))
-                    plan_targets.append(clip01(base_target * 0.55 + local * 0.45))
+        if adaptive:
+            # v2.74：不查固定配方表；按当前图像统计重新采样 8 个连续风格。
+            adaptive_plans = adaptive_style_plan(info, seed=seed, count=8, avoid_names=avoid_names)
+            plans = [(p["name"], 1.0, p["desc"]) for p in adaptive_plans]
+            if flux_path:
+                ref = load_rgb(flux_path)
+                base_target = palette_target(src, ref, 0.80, boxes) if ref is not None else None
+                if base_target is not None:
+                    base_target = artistic_grade(base_target, art)
+                    plan_targets = []
+                    for p in adaptive_plans:
+                        st = boost_style(p["style"], style_strength)
+                        local = artistic_grade(apply_style(src, st), art,
+                                               preserve_bw=(float(st.get("saturation", 1.0)) < 0.05))
+                        local = protect_adaptive_target(src, local, boxes)
+                        plan_targets.append(clip01(base_target * 0.55 + local * 0.45))
+            else:
+                base_target = None
         else:
-            base_target = None
-            plans = [(name, 1.0, "场景识别后自动选择的方向") for name in names]
+            names = info["suggestions"][:8]
+            if flux_path:
+                ref = load_rgb(flux_path)
+                base_target = palette_target(src, ref, 0.80, boxes) if ref is not None else None
+                if base_target is not None:
+                    base_target = artistic_grade(base_target, art)
+                plans = [(name, 1.0, "AI 场景识别 + 本地 FLUX 目标 + " + name + " 方向") for name in names]
+                # FLUX 只给一个目标，再与 8 个本地方向混合，仍然给出 8 个可比较的候选。
+                if base_target is not None:
+                    plan_targets = []
+                    for name in names:
+                        st = boost_style(STYLES.get(name, STYLES["自然通透"]), style_strength)
+                        local = artistic_grade(apply_style(src, st), art,
+                                               preserve_bw=(float(st.get("saturation", 1.0)) < 0.05))
+                        plan_targets.append(clip01(base_target * 0.55 + local * 0.45))
+            else:
+                base_target = None
+                plans = [(name, 1.0, "场景识别后自动选择的方向") for name in names]
 
     param_tag = "S%03d_A%03d_D%03d" % (
         int(round(style_strength * 100)), int(round(art * 100)), int(round(density * 100)))
+    if adaptive:
+        param_tag = "AD_" + param_tag
     for i, (name, strength, desc) in enumerate(plans[:8]):
         if plan_targets is not None and i < len(plan_targets):
             target = plan_targets[i]
         elif base_target is not None:
             target = base_target
+        elif adaptive_plans is not None and i < len(adaptive_plans):
+            # 每图新配方：按用户强度放大后，再套艺术调色和肤色/高光保护。
+            st = boost_style(adaptive_plans[i]["style"], style_strength)
+            target = artistic_grade(apply_style(src, st), art,
+                                    preserve_bw=(float(st.get("saturation", 1.0)) < 0.05))
+            target = protect_adaptive_target(src, target, boxes)
         else:
-            # 自动/文字：每个方向先按用户强度放大配方，再加艺术调色。
+            # 自动固定配方/文字：每个方向先按用户强度放大配方，再加艺术调色。
             st = STYLES.get(name.split("·")[-1], STYLES["自然通透"])
             st = boost_style(st, style_strength)
             target = artistic_grade(apply_style(src, st), art,
@@ -859,16 +1121,23 @@ def run(cfg):
             "desc": desc,
             "fit": fit_meta,
             "quality": metrics,
-            "target": "flux" if flux_path else ("reference" if mode == "reference" else "algorithm"),
+            "target": "flux" if flux_path else ("reference" if mode == "reference" else ("adaptive" if adaptive else "algorithm")),
         })
 
     if flux_dir:
         shutil.rmtree(flux_dir, ignore_errors=True)
+    if adaptive:
+        notes.append("本次按当前图重新生成 8 个独有风格，不复用固定配方。")
+    elif mode == "auto":
+        notes.append("本次沿用固定 8 个风格配方，结果稳定可复现。")
     notes.append("已应用风格强度 %d%%、滤镜浓度 %d%%、艺术感 %d%%。" % (
         int(round(style_strength * 100)), int(round(density * 100)), int(round(art * 100))))
     return {
         "ok": True,
         "mode": mode,
+        "style_mode": "adaptive" if adaptive else "fixed",
+        "adaptive": bool(adaptive),
+        "seed": seed,
         "scene": info["scene"],
         "scene_scores": info["scene_scores"],
         "stats": info["stats"],

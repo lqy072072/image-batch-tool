@@ -384,6 +384,7 @@ body.skin-light .ai-lut-entry { background:#1d1d1f; color:#fff; border-color:#1d
 .ailut-check { display:flex; gap:7px; align-items:flex-start; color:#a1a1a6; font-size:10.5px; line-height:1.45;
                margin:10px 0 2px; cursor:pointer; }
 .ailut-check input { margin-top:2px; accent-color:#f5f5f7; }
+.ailut-check b { color:#f2f2f4; font-weight:600; }
 .ailut-note { color:#8e8e93; font-size:10.5px; line-height:1.55; margin-top:10px; word-break:break-word; }
 .ailut-note .warn { color:#ffd60a; }
 .ailut-right-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; }
@@ -439,6 +440,7 @@ body.skin-light .ailut-card { background:#fff; border-color:#dcdce2; }
 body.skin-light .ailut-card-name { color:#1d1d1f !important; transition:none !important; }
 body.skin-light .ailut-right-title { color:#1d1d1f; }
 body.skin-light .ailut-check { color:#6e6e73; }
+body.skin-light .ailut-check b { color:#1d1d1f; }
 body.skin-light .ailut-card-desc { color:#6e6e73; }
 body.skin-light .ailut-card-actions .ailut-btn.apply { background:#1d1d1f; color:#fff; border-color:#1d1d1f; }
 @media (max-width: 980px) {
@@ -1633,6 +1635,7 @@ window.addEventListener('mouseup', function(e) {
 
         <div class="ailut-mode-panel on" id="aiLutPanelAuto" data-panel="auto">
           <div class="ailut-mode-copy"><b>自动匹配</b>：分析当前图的场景、人脸和曝光，给出 8 个不同方向。</div>
+          <label class="ailut-check" id="aiLutFixedWrap"><input type="checkbox" id="aiLutFixed" onchange="aiLutStyleModeChange()"><span><b>固定 8 个风格配方</b><br><span id="aiLutStyleModeHint" style="color:#6e6e73">关闭：每张图重新生成 8 个独有 LUT（默认）</span></span></label>
           <label class="ailut-check" id="aiLutFluxWrap"><input type="checkbox" id="aiLutUseFlux"><span>用本地 FLUX 生成调色目标 <span style="color:#6e6e73">（更接近生成式上限，较慢；6GB 显存可能自动回退）</span></span></label>
           <button class="ailut-btn primary ailut-run" id="aiLutRunBtn" data-run="auto" data-label="生成 8 个 LUT" onclick="aiLutGenerate('auto')">生成 8 个 LUT</button>
         </div>
@@ -2431,6 +2434,24 @@ window.aiLutResetParams = function(){
     aiLutSetNote('已恢复默认生成参数（风格 115% / 浓度 100% / 艺术感 35%）。');
   }
 };
+function aiLutFixedStyle(){
+  var el = document.getElementById('aiLutFixed');
+  return !!(el && el.checked);
+}
+window.aiLutStyleModeChange = function(){
+  var fixed = aiLutFixedStyle();
+  var hint = document.getElementById('aiLutStyleModeHint');
+  if (hint) hint.textContent = fixed
+    ? '开启：沿用固定 8 个方向，结果稳定可复现'
+    : '关闭：每张图重新生成 8 个独有 LUT（默认）';
+  if (_aiLutData && !_aiLutBusy) {
+    aiLutClearResults('auto');
+    aiLutSetNote(fixed
+      ? '已切换到固定 8 个风格配方；点一次生成。'
+      : '已切换到每图重新生成；点一次生成 8 个独有 LUT。');
+  }
+  aiLutRefreshButtons();
+};
 function aiLutRefreshButtons(){
   var hasSource = !!_aiLutSourcePath, hasRef = !!_aiLutRefPath;
   var promptEl = document.getElementById('aiLutPrompt');
@@ -2514,7 +2535,10 @@ window.openAiLut = function(){
   document.getElementById('aiLutResultMeta').textContent = '生成后在这里对比';
   _aiLutBusy = false;
   aiLutRefreshButtons();
-  aiLutSetNote('本地离线运行：先分析场景/人脸，再拟合 LUT；不会改动原图。');
+  aiLutStyleModeChange();
+  aiLutSetNote(aiLutFixedStyle()
+    ? '本地离线运行：固定 8 个风格配方，结果稳定可复现；不会改动原图。'
+    : '本地离线运行：按当前图重新生成 8 个独有风格，不复用固定配方；不会改动原图。');
   document.getElementById('aiLutModal').classList.add('on');
   aiLutTab('auto');
   if (!f) {
@@ -2540,7 +2564,8 @@ window.aiLutTab = function(mode){
   if (!_aiLutSourcePath) { aiLutSetNote('还没有源图：请先在左侧「加照片」并选中一张，再生成 LUT。', true); return; }
   if (mode === 'reference') aiLutSetNote('参考图只提供色彩/影调统计，不会把当前图换成参考图；肤色与高光会单独保护。');
   else if (mode === 'text') aiLutSetNote('文字会真正参与生成；右侧可调风格强度、滤镜浓度与艺术感，调完重新生成。');
-  else aiLutSetNote('按当前图自动识别场景与影调，给出 8 个方向；可选用本地 FLUX 生成调色目标。');
+  else if (aiLutFixedStyle()) aiLutSetNote('按当前图自动识别场景与影调，沿用固定 8 个方向；结果稳定可复现。');
+  else aiLutSetNote('按当前图重新生成 8 个独有风格，不复用固定配方；每次生成会重新采样。');
 };
 window.aiLutPickRef = function(){ post('ailutpick'); };
 window.aiLutOpenFolder = function(){ post('ailutopenfolder'); };
@@ -2566,12 +2591,19 @@ window.aiLutGenerate = function(mode){
   }
   var fluxBox = document.getElementById(_aiLutMode === 'text' ? 'aiLutUseFluxText' : 'aiLutUseFlux');
   var gp = aiLutParams();
+  var fixedStyle = aiLutFixedStyle();
+  var prevNames = (_aiLutMode === 'auto' && _aiLutData && _aiLutData.candidates)
+    ? _aiLutData.candidates.map(function(c){ return c.name; }).filter(Boolean)
+    : [];
   var cfg = {
     mode: _aiLutMode,
     source: _aiLutSourcePath,
     reference: _aiLutMode === 'reference' ? _aiLutRefPath : '',
     prompt: _aiLutMode === 'text' ? promptText : '',
     use_flux: _aiLutMode === 'reference' ? false : !!(fluxBox && fluxBox.checked),
+    style_mode: _aiLutMode === 'auto' ? (fixedStyle ? 'fixed' : 'adaptive') : '',
+    adaptive: _aiLutMode === 'auto' ? !fixedStyle : false,
+    avoid_names: _aiLutMode === 'auto' && !fixedStyle ? prevNames : [],
     style_strength: gp.style,
     density: gp.density,
     art: gp.art,
@@ -2642,6 +2674,7 @@ window.aiLutHandle = function(m){
       return;
     }
     var meta = aiLutModeLabel(d.mode || _aiLutMode) + ' · ' + aiLutSceneLabel(d.scene) + ' · ' + (d.faces || 0) + ' 张人脸 · ' + aiLutToneLabel(d.tone) + ' · ' + d.candidates.length + ' 个方案 · ' + (d.elapsed || 0) + 's';
+    if (d.mode === 'auto') meta += (d.style_mode === 'adaptive') ? ' · 每图生成' : ' · 固定配方';
     if (d.use_flux) meta += ' · FLUX 目标';
     if (d.params) {
       meta += ' · 风格 ' + Math.round((d.params.style || 0) * 100) + '% · 浓度 ' + Math.round((d.params.density || 0) * 100) + '% · 艺术 ' + Math.round((d.params.art || 0) * 100) + '%';
