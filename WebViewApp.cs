@@ -4720,6 +4720,56 @@ namespace ImageBatchTool
                             }) { IsBackground = true }.Start();
                         }
                         break;
+                    case "ailutpick": {
+                            string pickedRef = null;
+                            InvokeUi(() => {
+                                using (var d = new OpenFileDialog()) {
+                                    d.Filter = "图片|*.jpg;*.jpeg;*.png;*.bmp;*.tif;*.tiff;*.webp;*.cr2;*.cr3;*.nef;*.nrw;*.arw;*.srf;*.sr2;*.dng;*.orf;*.rw2;*.raf;*.srw;*.pef|所有文件|*.*";
+                                    d.Title = "选择 AI LUT 的参考图";
+                                    if (d.ShowDialog() == DialogResult.OK) pickedRef = d.FileName;
+                                }
+                            });
+                            if (pickedRef != null) {
+                                string thumb = "";
+                                try {
+                                    using (var bmp = new Bitmap(pickedRef)) {
+                                        int mw = 760, mh = 520;
+                                        double sc = Math.Min(1.0, Math.Min(mw / (double)bmp.Width, mh / (double)bmp.Height));
+                                        int tw = Math.Max(1, (int)Math.Round(bmp.Width * sc));
+                                        int th = Math.Max(1, (int)Math.Round(bmp.Height * sc));
+                                        using (var small = new Bitmap(bmp, tw, th)) {
+                                            thumb = "data:image/jpeg;base64," + B64(small, 82);
+                                        }
+                                    }
+                                } catch { }
+                                Send("{\"type\":\"ailutfile\",\"path\":" + JsonStr(pickedRef) + ",\"thumb\":" + JsonStr(thumb) + "}");
+                            }
+                        }
+                        break;
+                    case "ailutrun": {
+                            if (parts.Length < 2) { Send("{\"type\":\"ailuterror\",\"msg\":\"参数不足\"}"); break; }
+                            string cfgJson = B64Text(parts[1]);
+                            AiLutRun(cfgJson);
+                        }
+                        break;
+                    case "ailutapply": {
+                            if (parts.Length < 2) break;
+                            AiLutApply(B64Text(parts[1]));
+                        }
+                        break;
+                    case "ailutsave": {
+                            if (parts.Length < 2) break;
+                            AiLutSave(B64Text(parts[1]));
+                        }
+                        break;
+                    case "ailutopenfolder": {
+                            try {
+                                string ad = Path.Combine(Application.StartupPath, "luts", "AI生成");
+                                Directory.CreateDirectory(ad);
+                                Process.Start("explorer.exe", "\"" + ad + "\"");
+                            } catch (Exception ex) { Send("{\"type\":\"toast\",\"msg\":" + JsonStr("打开 AI LUT 文件夹失败：" + ex.Message) + "}"); }
+                        }
+                        break;
                     case "palette": {
                             int n; int.TryParse(parts.Length > 1 ? parts[1] : "6", out n);
                             if (n < 3) n = 3; if (n > 12) n = 12;
@@ -4847,6 +4897,100 @@ namespace ImageBatchTool
                  ",\"mode\":" + JsonStr(lutMode == null ? "log" : lutMode) + ",\"vals\":{" + sb.ToString() + "}}");
             SendState();
             QueuePreview();
+        }
+
+        // ===== v2.67 AI LUT 工作台 =====
+        string AiLutOutDir()
+        {
+            return Path.Combine(Application.StartupPath, "luts", "AI生成");
+        }
+
+        void AiLutRun(string cfgJson)
+        {
+            string cfgPath = CacheStore.TempFile("ailut_cfg_", ".json");
+            string resPath = CacheStore.TempFile("ailut_res_", ".json");
+            try {
+                var ser = new System.Web.Script.Serialization.JavaScriptSerializer();
+                var map = ser.Deserialize<Dictionary<string, object>>(cfgJson ?? "");
+                if (map == null) {
+                    Send("{\"type\":\"ailuterror\",\"msg\":\"AI LUT 参数为空\"}");
+                    return;
+                }
+                map["out_dir"] = AiLutOutDir();
+                if (!map.ContainsKey("base") || string.IsNullOrEmpty(Convert.ToString(map["base"])))
+                    map["base"] = "AI_LUT";
+                File.WriteAllText(cfgPath, ser.Serialize(map), new UTF8Encoding(false));
+            } catch (Exception ex) {
+                Send("{\"type\":\"ailuterror\",\"msg\":" + JsonStr("AI LUT 参数错误：" + ex.Message) + "}");
+                return;
+            }
+
+            new Thread(() => {
+                string err;
+                string so = PyTools.Run(BeautyRunner.PythonExe, "lut_ai.py", new string[] { "run", cfgPath, resPath }, 300000, out err);
+                string raw = "";
+                try { if (File.Exists(resPath)) raw = File.ReadAllText(resPath, Encoding.UTF8); } catch { }
+                if (string.IsNullOrWhiteSpace(raw)) raw = so ?? "";
+                raw = (raw ?? "").Trim();
+                try {
+                    if (raw.StartsWith("{") && (raw.Contains("\"ok\":true") || raw.Contains("\"ok\": true"))) {
+                        Log("AI LUT 生成完成: " + (raw.Length > 300 ? raw.Substring(0, 300) : raw));
+                        InvokeUi(() => {
+                            LoadLuts(Path.Combine(Application.StartupPath, "luts"));
+                            SendState();
+                            Send("{\"type\":\"ailutresult\",\"data\":" + raw + "}");
+                        });
+                    } else {
+                        if (raw.Length > 1200) raw = raw.Substring(0, 1200);
+                        string msg = string.IsNullOrWhiteSpace(raw) ? (err ?? "AI LUT 生成失败") : raw;
+                        Send("{\"type\":\"ailuterror\",\"msg\":" + JsonStr(msg) + "}");
+                    }
+                } finally {
+                    try { File.Delete(cfgPath); } catch { }
+                    try { File.Delete(resPath); } catch { }
+                }
+            }) { IsBackground = true }.Start();
+        }
+
+        void AiLutApply(string path)
+        {
+            if (string.IsNullOrEmpty(path) || !File.Exists(path)) {
+                Send("{\"type\":\"toast\",\"msg\":\"LUT 文件不存在\"}");
+                return;
+            }
+            activeLutPath = path;
+            activeLut = null;
+            lutAnalyzed = false;
+            ResetAiCache();
+            Log("AI LUT 套用: " + path);
+            SendState();
+            QueuePreview();
+            Send("{\"type\":\"ailutapplied\",\"path\":" + JsonStr(activeLutPath) + ",\"name\":" + JsonStr(Path.GetFileNameWithoutExtension(activeLutPath)) + "}");
+            Send("{\"type\":\"toast\",\"msg\":" + JsonStr("已套用 AI LUT：" + Path.GetFileNameWithoutExtension(path)) + "}");
+        }
+
+        void AiLutSave(string src)
+        {
+            if (string.IsNullOrEmpty(src) || !File.Exists(src)) {
+                Send("{\"type\":\"toast\",\"msg\":\"AI LUT 文件不存在\"}");
+                return;
+            }
+            try {
+                string dir = Path.Combine(Application.StartupPath, "luts", "我的-LUT");
+                Directory.CreateDirectory(dir);
+                string name = Path.GetFileNameWithoutExtension(src);
+                string dst = Path.Combine(dir, name + ".cube");
+                int n = 2;
+                while (File.Exists(dst)) { dst = Path.Combine(dir, name + "_" + n + ".cube"); n++; }
+                File.Copy(src, dst, false);
+                LoadLuts(Path.Combine(Application.StartupPath, "luts"));
+                Log("AI LUT 保存: " + dst);
+                SendState();
+                Send("{\"type\":\"ailutsaved\",\"path\":" + JsonStr(dst) + ",\"name\":" + JsonStr(Path.GetFileNameWithoutExtension(dst)) + "}");
+                Send("{\"type\":\"toast\",\"msg\":" + JsonStr("已保存到「我的-LUT」：" + Path.GetFileNameWithoutExtension(dst)) + "}");
+            } catch (Exception ex) {
+                Send("{\"type\":\"toast\",\"msg\":" + JsonStr("保存 AI LUT 失败：" + ex.Message) + "}");
+            }
         }
 
         string B64(Bitmap b, long q)

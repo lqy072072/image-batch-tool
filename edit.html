@@ -314,6 +314,106 @@ body.skin-light .fx-card { background:#fff; border-color:#dcdce2; }
 body.skin-light .fx-card .t { color:#222; }
 body.skin-light .fx-card .d { color:#666; }
 
+/* ===== v2.67 AI LUT 工作台 ===== */
+.ailut-overlay { position:fixed; inset:0; z-index:10060; display:none; align-items:center; justify-content:center;
+                 background:rgba(8,8,10,.76); backdrop-filter:blur(7px); padding:20px; }
+.ailut-overlay.on { display:flex; }
+.ai-lut-entry { background:#f5f5f7; color:#1d1d1f; border-color:#f5f5f7; font-weight:600; }
+.ai-lut-entry:hover { background:#fff; }
+body.skin-light .ai-lut-entry { background:#1d1d1f; color:#fff; border-color:#1d1d1f; }
+.ailut-panel { width:min(1200px,95vw); height:min(720px,90vh); background:#1d1d1f; border:1px solid #3a3a3c;
+               border-radius:16px; box-shadow:0 28px 90px rgba(0,0,0,.78); display:flex; flex-direction:column; overflow:hidden; }
+.ailut-head { display:flex; align-items:flex-start; justify-content:space-between; padding:18px 22px 14px;
+              border-bottom:1px solid #303032; flex-shrink:0; }
+.ailut-title { color:#f5f5f7; font-size:18px; font-weight:600; letter-spacing:.2px; }
+.ailut-sub { color:#8e8e93; font-size:11.5px; margin-top:4px; }
+.ailut-close { border:0; background:#2c2c2e; color:#c7c7cc; width:30px; height:30px; border-radius:8px;
+               cursor:pointer; font-size:15px; line-height:1; }
+.ailut-close:hover { background:#3a3a3c; color:#fff; }
+.ailut-tabs { display:flex; gap:6px; padding:12px 22px 0; flex-shrink:0; }
+.ailut-tab { border:1px solid #353537; background:#252527; color:#a1a1a6; border-radius:9px; padding:8px 14px;
+             font-size:12px; cursor:pointer; }
+.ailut-tab:hover { color:#eee; border-color:#4a4a4d; }
+.ailut-tab.active { background:#f5f5f7; color:#1d1d1f; border-color:#f5f5f7; font-weight:600; }
+.ailut-body { display:grid; grid-template-columns:318px minmax(0,1fr); gap:0; min-height:0; flex:1 1 auto; }
+.ailut-left { padding:16px 18px 18px 22px; border-right:1px solid #303032; overflow-y:auto; }
+.ailut-right { padding:16px 22px 18px 18px; overflow-y:auto; min-width:0; }
+.ailut-label { color:#8e8e93; font-size:10.5px; letter-spacing:.5px; text-transform:uppercase; margin:0 0 7px; }
+.ailut-src { position:relative; width:100%; height:180px; border-radius:10px; overflow:hidden; background:#111;
+             border:1px solid #333; margin-bottom:10px; }
+.ailut-src img { width:100%; height:100%; object-fit:contain; display:block; }
+.ailut-src .empty { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:#666;
+                    font-size:11px; }
+.ailut-file { color:#c7c7cc; font-size:11px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-bottom:14px; }
+.ailut-refbox,.ailut-promptbox { display:none; margin-bottom:12px; }
+.ailut-refbox.on,.ailut-promptbox.on { display:block; }
+.ailut-refpick { display:flex; gap:8px; align-items:center; }
+.ailut-refthumb { width:58px; height:42px; border-radius:6px; object-fit:cover; background:#111; border:1px solid #3a3a3c; flex-shrink:0; }
+.ailut-refname { color:#a1a1a6; font-size:10.5px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1; }
+.ailut-btn { border:1px solid #3d3d40; background:#2c2c2e; color:#e5e5ea; border-radius:8px; padding:8px 12px;
+             font-size:11.5px; cursor:pointer; }
+.ailut-btn:hover { background:#3a3a3c; }
+.ailut-btn.primary { width:100%; background:#f5f5f7; color:#1d1d1f; border-color:#f5f5f7; font-weight:600;
+                     padding:11px 12px; font-size:12.5px; margin-top:4px; }
+.ailut-btn.primary:hover { background:#fff; }
+.ailut-btn.primary:disabled { opacity:.55; cursor:default; }
+.ailut-input { width:100%; box-sizing:border-box; background:#252527; border:1px solid #3a3a3c; color:#f0f0f2;
+               border-radius:8px; padding:8px 10px; font-size:11.5px; outline:none; resize:vertical; min-height:58px; }
+.ailut-input:focus { border-color:#6e6e73; }
+.ailut-check { display:flex; gap:7px; align-items:flex-start; color:#a1a1a6; font-size:10.5px; line-height:1.45;
+               margin:10px 0 2px; cursor:pointer; }
+.ailut-check input { margin-top:2px; accent-color:#f5f5f7; }
+.ailut-note { color:#8e8e93; font-size:10.5px; line-height:1.55; margin-top:10px; word-break:break-word; }
+.ailut-note .warn { color:#ffd60a; }
+.ailut-right-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; }
+.ailut-right-title { color:#f5f5f7; font-size:13px; font-weight:600; }
+.ailut-right-sub { color:#8e8e93; font-size:10.5px; margin-left:8px; font-weight:400; }
+.ailut-empty { border:1px dashed #3a3a3c; border-radius:12px; min-height:230px; display:flex; align-items:center;
+               justify-content:center; color:#6e6e73; font-size:12px; text-align:center; line-height:1.7; padding:28px; }
+.ailut-cards { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
+.ailut-card { background:#252527; border:1px solid #353537; border-radius:12px; overflow:hidden; display:flex;
+              flex-direction:column; min-width:0; }
+.ailut-card-img { height:198px; background:#111; position:relative; overflow:hidden; }
+.ailut-card-img img { width:100%; height:100%; object-fit:cover; display:block; }
+.ailut-score { position:absolute; top:8px; right:8px; border-radius:6px; padding:3px 7px; font-size:10px;
+               font-weight:700; color:#101010; background:#9fff9f; }
+.ailut-score.mid { background:#ffe066; }
+.ailut-score.low { background:#ff9f9f; }
+.ailut-card-body { padding:10px 11px 11px; display:flex; flex-direction:column; gap:5px; flex:1; }
+.ailut-card-name { color:#f2f2f4; font-size:12.5px; font-weight:600; white-space:nowrap; overflow:hidden;
+                   text-overflow:ellipsis; }
+.ailut-card-meta { color:#8e8e93; font-size:10px; line-height:1.45; }
+.ailut-card-desc { color:#a1a1a6; font-size:10.5px; line-height:1.45; min-height:30px; }
+.ailut-card-actions { display:flex; gap:6px; margin-top:auto; padding-top:4px; }
+.ailut-card-actions .ailut-btn { flex:1; padding:7px 5px; font-size:10.5px; }
+.ailut-card-actions .ailut-btn.apply { background:#f5f5f7; color:#1d1d1f; border-color:#f5f5f7; font-weight:600; }
+body.skin-light .ailut-panel { background:#f5f5f7; border-color:#d1d1d6; }
+body.skin-light .ailut-head { border-color:#dcdce2; }
+body.skin-light .ailut-title { color:#1d1d1f; }
+body.skin-light .ailut-sub, body.skin-light .ailut-label, body.skin-light .ailut-file,
+body.skin-light .ailut-note, body.skin-light .ailut-right-sub, body.skin-light .ailut-card-meta { color:#6e6e73; }
+body.skin-light .ailut-close { background:#e5e5ea; color:#555; }
+body.skin-light .ailut-tab { background:#ececef; color:#6e6e73; border-color:#d1d1d6; }
+body.skin-light .ailut-tab.active { background:#1d1d1f; color:#fff; border-color:#1d1d1f; }
+body.skin-light .ailut-left { border-color:#dcdce2; }
+body.skin-light .ailut-btn { background:#fff; color:#1d1d1f; border-color:#d1d1d6; }
+body.skin-light .ailut-btn:hover { background:#ececef; }
+body.skin-light .ailut-btn.primary { background:#1d1d1f; color:#fff; border-color:#1d1d1f; }
+body.skin-light .ailut-input { background:#fff; color:#1d1d1f; border-color:#d1d1d6; }
+body.skin-light .ailut-empty { border-color:#d1d1d6; color:#8e8e93; }
+body.skin-light .ailut-card { background:#fff; border-color:#dcdce2; }
+body.skin-light .ailut-card-name { color:#1d1d1f !important; transition:none !important; }
+body.skin-light .ailut-right-title { color:#1d1d1f; }
+body.skin-light .ailut-check { color:#6e6e73; }
+body.skin-light .ailut-card-desc { color:#6e6e73; }
+body.skin-light .ailut-card-actions .ailut-btn.apply { background:#1d1d1f; color:#fff; border-color:#1d1d1f; }
+@media (max-width: 980px) {
+  .ailut-body { grid-template-columns:1fr; }
+  .ailut-left { border-right:0; border-bottom:1px solid #303032; }
+  body.skin-light .ailut-left { border-color:#dcdce2; }
+  .ailut-cards { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+
 /* ===== 照片去重 ===== */
 .dup-path { font-size:10px; color:#888; margin:0 0 6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .dup-bar { height:5px; background:#1f1f1f; border-radius:3px; overflow:hidden; margin:8px 0 4px; }
@@ -779,6 +879,9 @@ window.addEventListener('mouseup', function(e) {
         </div>
         <div class="row-line" style="padding:0 12px 6px">
           <button class="mini-btn" style="flex:1" onclick="post('reflutdialog')">参考图→LUT</button>
+        </div>
+        <div class="row-line" style="padding:0 12px 6px">
+          <button class="mini-btn ai-lut-entry" style="flex:1" onclick="openAiLut()">✦ AI LUT 工作台</button>
         </div>
         <div class="lut-tree" id="lutTree"></div>
       </div>
@@ -1461,6 +1564,57 @@ window.addEventListener('mouseup', function(e) {
   <button class="btn-start" onclick="doExport()">开始</button>
   <div class="progress"><div class="progress-bar" id="pbar"></div></div>
   <span class="status-pct" id="status">0%</span>
+</div>
+
+<div class="ailut-overlay" id="aiLutModal" onclick="closeAiLut(event)">
+  <div class="ailut-panel" onclick="event.stopPropagation()">
+    <div class="ailut-head">
+      <div>
+        <div class="ailut-title">✦ AI LUT 工作台</div>
+        <div class="ailut-sub">质量优先 · 场景/人脸分析 · 调色目标拟合 · 33³ .cube</div>
+      </div>
+      <button class="ailut-close" onclick="closeAiLut()" title="关闭">✕</button>
+    </div>
+    <div class="ailut-tabs">
+      <button class="ailut-tab" data-mode="reference" onclick="aiLutTab('reference')">参考图 → LUT</button>
+      <button class="ailut-tab active" data-mode="auto" onclick="aiLutTab('auto')">自动匹配</button>
+      <button class="ailut-tab" data-mode="text" onclick="aiLutTab('text')">文字 / 随机</button>
+    </div>
+    <div class="ailut-body">
+      <div class="ailut-left">
+        <div class="ailut-label">当前图片</div>
+        <div class="ailut-src"><img id="aiLutSrc" alt="当前图片" onerror="this.style.display='none';var e=document.getElementById('aiLutSrcEmpty');if(e)e.style.display='flex';"><div class="empty" id="aiLutSrcEmpty">正在读取当前预览…</div></div>
+        <div class="ailut-file" id="aiLutSrcName">未选择图片</div>
+
+        <div class="ailut-refbox" id="aiLutRefBox">
+          <div class="ailut-label">参考图</div>
+          <div class="ailut-refpick">
+            <img class="ailut-refthumb" id="aiLutRefThumb" alt="参考图" style="display:none">
+            <span class="ailut-refname" id="aiLutRefName">未选择参考图</span>
+            <button class="ailut-btn" onclick="aiLutPickRef()">选择</button>
+          </div>
+        </div>
+
+        <div class="ailut-promptbox" id="aiLutPromptBox">
+          <div class="ailut-label">风格描述</div>
+          <textarea class="ailut-input" id="aiLutPrompt" placeholder="例如：暖调胶片、青橙电影、低饱和日系、雨夜霓虹… 留空则按场景随机推荐"></textarea>
+        </div>
+
+        <label class="ailut-check" id="aiLutFluxWrap"><input type="checkbox" id="aiLutUseFlux"><span>用本地 FLUX 生成调色目标 <span style="color:#6e6e73">（更接近生成式上限，较慢；6GB 显存可能自动回退）</span></span></label>
+
+        <button class="ailut-btn primary" id="aiLutRunBtn" onclick="aiLutGenerate()">生成 3 个 LUT</button>
+        <div class="ailut-note" id="aiLutNote">本地离线运行：先分析场景/人脸，再拟合 LUT；不会改动原图。</div>
+      </div>
+      <div class="ailut-right">
+        <div class="ailut-right-head">
+          <div><span class="ailut-right-title">候选 LUT</span><span class="ailut-right-sub" id="aiLutResultMeta">生成后在这里对比</span></div>
+          <button class="ailut-btn" onclick="aiLutOpenFolder()">打开文件夹</button>
+        </div>
+        <div class="ailut-empty" id="aiLutEmpty">选择一种方式后点「生成 3 个 LUT」<br>会得到 3 个可直接预览、套用、保存的标准 .cube 文件</div>
+        <div class="ailut-cards" id="aiLutCards" style="display:none"></div>
+      </div>
+    </div>
+  </div>
 </div>
 
 <div class="dup-overlay" id="dupOverlay">
@@ -2149,6 +2303,213 @@ function renderLutTree(groups) {
   });
 }
 
+// ===== v2.67 AI LUT 工作台 =====
+var _aiLutMode = 'auto';
+var _aiLutRefPath = '';
+var _aiLutRefThumb = '';
+var _aiLutSourcePath = '';
+var _aiLutBusy = false;
+var _aiLutData = null;
+
+function aiLutB64(s){
+  try { return btoa(unescape(encodeURIComponent(String(s || '')))); }
+  catch(e) { return ''; }
+}
+function aiLutEsc(s){
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){
+    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+  });
+}
+function aiLutCurFile(){
+  var fs = window._files || [];
+  var i = window._selIdx;
+  if (typeof i !== 'number' || i < 0 || i >= fs.length) return null;
+  return fs[i];
+}
+function aiLutSceneLabel(s){
+  return {portrait:'人像', landscape:'风光', food:'美食', architecture:'建筑', generic:'通用场景'}[s] || '通用场景';
+}
+function aiLutToneLabel(t){
+  return {low:'低调/暗部偏多', normal:'正常影调', high:'高调/亮部偏多'}[t] || '正常影调';
+}
+function aiLutSetNote(txt, warn){
+  var n = document.getElementById('aiLutNote');
+  if (!n) return;
+  n.innerHTML = warn ? '<span class="warn">' + aiLutEsc(txt) + '</span>' : aiLutEsc(txt);
+}
+function aiLutSetBusy(on){
+  _aiLutBusy = !!on;
+  var b = document.getElementById('aiLutRunBtn');
+  if (!b) return;
+  b.disabled = !!on;
+  b.textContent = on ? '正在分析并拟合 LUT…' : ( _aiLutMode === 'reference' ? '生成 3 个参考 LUT' : (_aiLutMode === 'text' ? '生成 3 个风格 LUT' : '生成 3 个 LUT') );
+}
+window.openAiLut = function(){
+  var f = aiLutCurFile();
+  if (!f) { toastMsg('请先添加并选择一张照片'); return; }
+  _aiLutSourcePath = f.path || '';
+  _aiLutRefPath = ''; _aiLutRefThumb = ''; _aiLutData = null;
+  var img = document.getElementById('aiLutSrc');
+  // #preview 里可能先有一个空的 wipeImg（上/下对比用），不能直接取第一张。
+  var pv = null, pvFallback = null, pvs = document.querySelectorAll('#preview img');
+  for (var i = 0; i < pvs.length; i++) {
+    var z = pvs[i];
+    if (z.id === 'wipeImg') continue;
+    if (!z.src) continue;
+    if (!pvFallback) pvFallback = z;
+    if (z.naturalWidth > 0) { pv = z; break; }
+  }
+  if (!pv) pv = pvFallback;
+  if (pv && pv.src) {
+    img.src = pv.src;
+    img.style.display = 'block';
+    document.getElementById('aiLutSrcEmpty').style.display = 'none';
+  } else {
+    img.removeAttribute('src');
+    img.style.display = 'none';
+    document.getElementById('aiLutSrcEmpty').style.display = 'flex';
+  }
+  document.getElementById('aiLutSrcName').textContent = f.name || _aiLutSourcePath;
+  document.getElementById('aiLutSrcName').title = _aiLutSourcePath;
+  document.getElementById('aiLutRefThumb').style.display = 'none';
+  document.getElementById('aiLutRefName').textContent = '未选择参考图';
+  document.getElementById('aiLutPrompt').value = '';
+  document.getElementById('aiLutUseFlux').checked = false;
+  document.getElementById('aiLutEmpty').style.display = 'flex';
+  document.getElementById('aiLutCards').style.display = 'none';
+  document.getElementById('aiLutCards').innerHTML = '';
+  document.getElementById('aiLutResultMeta').textContent = '生成后在这里对比';
+  aiLutSetBusy(false);
+  aiLutSetNote('本地离线运行：先分析场景/人脸，再拟合 LUT；不会改动原图。');
+  document.getElementById('aiLutModal').classList.add('on');
+  aiLutTab('auto');
+};
+window.closeAiLut = function(e){
+  if (e && e.target && e.target.id !== 'aiLutModal') return;
+  document.getElementById('aiLutModal').classList.remove('on');
+};
+window.aiLutTab = function(mode){
+  if (!mode) mode = 'auto';
+  _aiLutMode = mode;
+  document.querySelectorAll('.ailut-tab').forEach(function(b){ b.classList.toggle('active', b.dataset.mode === mode); });
+  document.getElementById('aiLutRefBox').classList.toggle('on', mode === 'reference');
+  document.getElementById('aiLutPromptBox').classList.toggle('on', mode === 'text');
+  document.getElementById('aiLutFluxWrap').style.display = mode === 'reference' ? 'none' : 'flex';
+  if (!_aiLutBusy) {
+    var b = document.getElementById('aiLutRunBtn');
+    b.textContent = mode === 'reference' ? '生成 3 个参考 LUT' : (mode === 'text' ? '生成 3 个风格 LUT' : '生成 3 个 LUT');
+  }
+  if (mode === 'reference') aiLutSetNote('参考图只提供色彩/影调统计，不会把当前图换成参考图；肤色与高光会单独保护。');
+  else if (mode === 'text') aiLutSetNote('输入风格方向，留空则按场景随机推荐；可选用本地 FLUX 生成调色目标。');
+  else aiLutSetNote('按当前图自动识别场景与影调，给出 3 个不同方向；可选用本地 FLUX 生成调色目标。');
+};
+window.aiLutPickRef = function(){ post('ailutpick'); };
+window.aiLutOpenFolder = function(){ post('ailutopenfolder'); };
+window.aiLutGenerate = function(){
+  if (_aiLutBusy) return;
+  var f = aiLutCurFile();
+  if (!f || !_aiLutSourcePath) { toastMsg('请先选择一张图片'); return; }
+  if (_aiLutMode === 'reference' && !_aiLutRefPath) { toastMsg('请先选择一张参考图'); return; }
+  var cfg = {
+    mode: _aiLutMode,
+    source: _aiLutSourcePath,
+    reference: _aiLutMode === 'reference' ? _aiLutRefPath : '',
+    prompt: _aiLutMode === 'text' ? (document.getElementById('aiLutPrompt').value || '').trim() : '',
+    use_flux: !!document.getElementById('aiLutUseFlux').checked,
+    base: String(f.name || 'AI_LUT').replace(/\.[^.]+$/, ''),
+    seed: Math.floor(Math.random() * 2147483000)
+  };
+  _aiLutData = null;
+  document.getElementById('aiLutEmpty').style.display = 'flex';
+  document.getElementById('aiLutEmpty').innerHTML = '正在分析场景、生成调色目标并拟合 3D LUT…<br><span style="color:#6e6e73;font-size:10.5px">首次加载模型约 1–3 秒；FLUX 目标可能需要 1 分钟</span>';
+  document.getElementById('aiLutCards').style.display = 'none';
+  document.getElementById('aiLutResultMeta').textContent = '处理中…';
+  aiLutSetBusy(true);
+  aiLutSetNote('正在运行本地引擎，不要关闭窗口。');
+  post('ailutrun|' + aiLutB64(JSON.stringify(cfg)));
+};
+window.aiLutApplyIdx = function(i){
+  if (!_aiLutData || !_aiLutData.candidates || !_aiLutData.candidates[i]) return;
+  post('ailutapply|' + aiLutB64(_aiLutData.candidates[i].path));
+  setTimeout(function(){ try { closeAiLut(); } catch(e){} }, 260);
+};
+window.aiLutSaveIdx = function(i, btn){
+  if (!_aiLutData || !_aiLutData.candidates || !_aiLutData.candidates[i]) return;
+  post('ailutsave|' + aiLutB64(_aiLutData.candidates[i].path));
+  if (btn) { btn.textContent = '已保存'; btn.disabled = true; }
+};
+window.aiLutHandle = function(m){
+  if (!m) return;
+  if (m.type === 'ailutfile') {
+    _aiLutRefPath = m.path || '';
+    _aiLutRefThumb = m.thumb || '';
+    var th = document.getElementById('aiLutRefThumb');
+    if (_aiLutRefThumb) { th.src = _aiLutRefThumb; th.style.display = 'block'; }
+    else th.style.display = 'none';
+    document.getElementById('aiLutRefName').textContent = (_aiLutRefPath.split(/[\\/]/).pop() || '已选择');
+    document.getElementById('aiLutRefName').title = _aiLutRefPath;
+    return;
+  }
+  if (m.type === 'ailutresult') {
+    aiLutSetBusy(false);
+    _aiLutData = m.data || {};
+    var d = _aiLutData;
+    if (!d.ok || !d.candidates || !d.candidates.length) {
+      aiLutSetNote((d.error || '没有生成候选'), true);
+      document.getElementById('aiLutEmpty').style.display = 'flex';
+      document.getElementById('aiLutEmpty').textContent = d.error || '没有生成候选，请换一张图或换一种方式。';
+      document.getElementById('aiLutResultMeta').textContent = '失败';
+      return;
+    }
+    var meta = aiLutSceneLabel(d.scene) + ' · ' + (d.faces || 0) + ' 张人脸 · ' + aiLutToneLabel(d.tone) + ' · ' + (d.elapsed || 0) + 's';
+    if (d.use_flux) meta += ' · FLUX 目标';
+    document.getElementById('aiLutResultMeta').textContent = meta;
+    var notes = (d.notes && d.notes.length) ? d.notes.join(' ') : '已写入 luts/AI生成；预览为套用后的效果。';
+    aiLutSetNote(notes);
+    var box = document.getElementById('aiLutCards');
+    box.innerHTML = d.candidates.map(function(c, i){
+      var q = c.quality || {};
+      var score = (q.score == null ? 0 : q.score);
+      var cls = score >= 85 ? '' : (score >= 70 ? 'mid' : 'low');
+      var de = (q.delta_e == null ? '—' : q.delta_e);
+      var ch = q.clip_high == null ? '—' : (q.clip_high * 100).toFixed(1) + '%';
+      var sk = q.skin_shift == null ? '—' : q.skin_shift;
+      return '<div class="ailut-card">' +
+        '<div class="ailut-card-img"><img src="' + c.preview + '" alt=""><span class="ailut-score ' + cls + '">' + score + '</span></div>' +
+        '<div class="ailut-card-body">' +
+          '<div class="ailut-card-name" title="' + aiLutEsc(c.name) + '">' + aiLutEsc(c.name) + '</div>' +
+          '<div class="ailut-card-meta">ΔE ' + de + ' · 高光裁切 ' + ch + ' · 肤色偏移 ' + sk + '</div>' +
+          '<div class="ailut-card-desc">' + aiLutEsc(c.desc || '') + '</div>' +
+          '<div class="ailut-card-actions">' +
+            '<button class="ailut-btn apply" onclick="aiLutApplyIdx(' + i + ')">套用</button>' +
+            '<button class="ailut-btn" onclick="aiLutSaveIdx(' + i + ',this)">存为我的</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+    }).join('');
+    document.getElementById('aiLutEmpty').style.display = 'none';
+    box.style.display = 'grid';
+    return;
+  }
+  if (m.type === 'ailuterror') {
+    aiLutSetBusy(false);
+    document.getElementById('aiLutResultMeta').textContent = '失败';
+    document.getElementById('aiLutEmpty').style.display = 'flex';
+    document.getElementById('aiLutEmpty').textContent = '生成失败，请查看下方提示。';
+    aiLutSetNote(m.msg || 'AI LUT 生成失败', true);
+    return;
+  }
+  if (m.type === 'ailutapplied') {
+    var cur = document.getElementById('currentLut');
+    if (cur) cur.innerHTML = '<span style="color:#0969da">●</span> 当前 LUT：<b style="color:#ddd">' + aiLutEsc(m.name || '') + '</b>';
+    return;
+  }
+  if (m.type === 'ailutsaved') {
+    var sb = document.getElementById('statusBox');
+    if (sb) { sb.textContent = '已保存到我的-LUT：' + (m.name || ''); sb.style.color = '#9fff9f'; }
+  }
+};
+
 // LUT 右键菜单：重命名 / 删除
 function closeLutMenu(){
   const m = document.getElementById('lutMenu');
@@ -2577,6 +2938,10 @@ if (window.chrome && chrome.webview) {
   } catch(e) {}
   chrome.webview.addEventListener('message', e => {
     const m = e.data;
+    if (m.type && String(m.type).indexOf('ailut') === 0) {
+      try { if(window.aiLutHandle) aiLutHandle(m); } catch(err){ try{ post('log|aiLutHandle '+err); }catch(_){} }
+      return;
+    }
     if (m.type === 'genedit' || m.type === 'genedit_preview' || m.type === 'genedit_status' || m.type === 'genedit_install' || m.type === 'genedit_start') {
       try{ if(window.genHandle) genHandle(m); }catch(e){ try{ post('log|genHandle '+e); }catch(_){} }
       return;
