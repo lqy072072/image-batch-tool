@@ -880,9 +880,6 @@ window.addEventListener('mouseup', function(e) {
         <div class="row-line" style="padding:0 12px 6px">
           <button class="mini-btn" style="flex:1" onclick="post('reflutdialog')">参考图→LUT</button>
         </div>
-        <div class="row-line" style="padding:0 12px 6px">
-          <button class="mini-btn ai-lut-entry" style="flex:1" onclick="openAiLut()">✦ AI LUT 工作台</button>
-        </div>
         <div class="lut-tree" id="lutTree"></div>
       </div>
     </div>
@@ -966,6 +963,7 @@ window.addEventListener('mouseup', function(e) {
       <div class="section-header"><span>LUT 参数</span><span class="arrow">▼</span></div>
       <div class="section-body">
         <div id="currentLut" style="margin-bottom:10px;padding:8px 10px;background:#1a1a1a;border:1px solid #3c3c3c;border-radius:4px;font-size:11px;color:#888">未选择 LUT</div>
+        <button class="mini-btn ai-lut-entry" style="width:100%;height:30px;margin-bottom:10px;font-size:12px" onclick="openAiLut()">✦ AI LUT 工作台</button>
         <div style="display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap">
           <button class="lut-mode-btn active" data-mode="log" aria-pressed="true" onclick="setLutMode('log')">自动</button>
           <button class="lut-mode-btn" data-mode="ai" aria-pressed="false" onclick="setLutMode('ai')">AI 模式</button>
@@ -2346,8 +2344,7 @@ function aiLutSetBusy(on){
 }
 window.openAiLut = function(){
   var f = aiLutCurFile();
-  if (!f) { toastMsg('请先添加并选择一张照片'); return; }
-  _aiLutSourcePath = f.path || '';
+  _aiLutSourcePath = f ? (f.path || '') : '';
   _aiLutRefPath = ''; _aiLutRefThumb = ''; _aiLutData = null;
   var img = document.getElementById('aiLutSrc');
   // #preview 里可能先有一个空的 wipeImg（上/下对比用），不能直接取第一张。
@@ -2360,16 +2357,18 @@ window.openAiLut = function(){
     if (z.naturalWidth > 0) { pv = z; break; }
   }
   if (!pv) pv = pvFallback;
-  if (pv && pv.src) {
+  if (f && pv && pv.src) {
     img.src = pv.src;
     img.style.display = 'block';
     document.getElementById('aiLutSrcEmpty').style.display = 'none';
   } else {
     img.removeAttribute('src');
     img.style.display = 'none';
-    document.getElementById('aiLutSrcEmpty').style.display = 'flex';
+    var empty = document.getElementById('aiLutSrcEmpty');
+    empty.textContent = f ? '正在读取当前预览…' : '请先添加并选择一张照片';
+    empty.style.display = 'flex';
   }
-  document.getElementById('aiLutSrcName').textContent = f.name || _aiLutSourcePath;
+  document.getElementById('aiLutSrcName').textContent = f ? (f.name || _aiLutSourcePath) : '未选择图片';
   document.getElementById('aiLutSrcName').title = _aiLutSourcePath;
   document.getElementById('aiLutRefThumb').style.display = 'none';
   document.getElementById('aiLutRefName').textContent = '未选择参考图';
@@ -2383,6 +2382,11 @@ window.openAiLut = function(){
   aiLutSetNote('本地离线运行：先分析场景/人脸，再拟合 LUT；不会改动原图。');
   document.getElementById('aiLutModal').classList.add('on');
   aiLutTab('auto');
+  if (!f) {
+    var runBtn = document.getElementById('aiLutRunBtn');
+    if (runBtn) { runBtn.disabled = true; runBtn.textContent = '请先添加并选择照片'; }
+    aiLutSetNote('还没有源图：请先在左侧「加照片」并选中一张，再生成 LUT。', true);
+  }
 };
 window.closeAiLut = function(e){
   if (e && e.target && e.target.id !== 'aiLutModal') return;
@@ -2397,8 +2401,13 @@ window.aiLutTab = function(mode){
   document.getElementById('aiLutFluxWrap').style.display = mode === 'reference' ? 'none' : 'flex';
   if (!_aiLutBusy) {
     var b = document.getElementById('aiLutRunBtn');
-    b.textContent = mode === 'reference' ? '生成 3 个参考 LUT' : (mode === 'text' ? '生成 3 个风格 LUT' : '生成 3 个 LUT');
+    var hasSource = !!_aiLutSourcePath;
+    b.disabled = !hasSource;
+    b.textContent = hasSource
+      ? (mode === 'reference' ? '生成 3 个参考 LUT' : (mode === 'text' ? '生成 3 个风格 LUT' : '生成 3 个 LUT'))
+      : '请先添加并选择照片';
   }
+  if (!_aiLutSourcePath) { aiLutSetNote('还没有源图：请先在左侧「加照片」并选中一张，再生成 LUT。', true); return; }
   if (mode === 'reference') aiLutSetNote('参考图只提供色彩/影调统计，不会把当前图换成参考图；肤色与高光会单独保护。');
   else if (mode === 'text') aiLutSetNote('输入风格方向，留空则按场景随机推荐；可选用本地 FLUX 生成调色目标。');
   else aiLutSetNote('按当前图自动识别场景与影调，给出 3 个不同方向；可选用本地 FLUX 生成调色目标。');
