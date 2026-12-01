@@ -403,47 +403,83 @@ def boost_style(style, strength=1.0):
     """
     s = max(0.5, min(1.8, float(strength or 1.0)))
     q = dict(style)
-    q["exposure"] = max(0.88, min(1.16, 1.0 + (float(style.get("exposure", 1.0)) - 1.0) * s))
-    q["contrast"] = max(0.82, min(1.38, 1.0 + (float(style.get("contrast", 1.0)) - 1.0) * s))
-    q["saturation"] = max(0.0, min(1.45, 1.0 + (float(style.get("saturation", 1.0)) - 1.0) * s))
-    q["gamma"] = max(0.82, min(1.18, 1.0 + (float(style.get("gamma", 1.0)) - 1.0) * s))
-    q["warmth"] = max(-0.08, min(0.08, float(style.get("warmth", 0.0)) * s))
-    q["tint"] = max(-0.04, min(0.04, float(style.get("tint", 0.0)) * s))
-    q["shadows"] = max(-0.025, min(0.085, float(style.get("shadows", 0.0)) * s))
-    q["highlights"] = max(-0.095, min(0.03, float(style.get("highlights", 0.0)) * s))
-    q["fade"] = max(0.0, min(0.18, float(style.get("fade", 0.0)) * s))
+    q["exposure"] = max(0.86, min(1.18, 1.0 + (float(style.get("exposure", 1.0)) - 1.0) * s))
+    q["contrast"] = max(0.78, min(1.44, 1.0 + (float(style.get("contrast", 1.0)) - 1.0) * s))
+    q["saturation"] = max(0.0, min(1.52, 1.0 + (float(style.get("saturation", 1.0)) - 1.0) * s))
+    q["gamma"] = max(0.80, min(1.20, 1.0 + (float(style.get("gamma", 1.0)) - 1.0) * s))
+    q["warmth"] = max(-0.10, min(0.10, float(style.get("warmth", 0.0)) * s))
+    q["tint"] = max(-0.05, min(0.05, float(style.get("tint", 0.0)) * s))
+    q["shadows"] = max(-0.03, min(0.11, float(style.get("shadows", 0.0)) * s))
+    q["highlights"] = max(-0.13, min(0.03, float(style.get("highlights", 0.0)) * s))
+    q["fade"] = max(0.0, min(0.21, float(style.get("fade", 0.0)) * s))
     for key in ("sh", "hi"):
         v = np.array(style.get(key, (0.0, 0.0, 0.0)), np.float32) * s
-        q[key] = tuple(np.clip(v, -0.06, 0.06).tolist())
+        q[key] = tuple(np.clip(v, -0.09, 0.09).tolist())
     return q
 
 
 # ---------------------------------------------------------------------------
-# v2.74：每张图重新生成的自适应风格
+# v2.75：每张图重新生成的自适应风格（8 个美术方向 + 强度采样）
 # ---------------------------------------------------------------------------
-ADAPTIVE_MOODS = [
-    "雾", "暮", "晨", "霜", "潮", "砂", "苔", "松", "月", "野", "风", "烟",
-    "琥珀", "青铜", "银灰", "海盐", "雨", "星", "岩", "棉",
-]
-ADAPTIVE_COLORS = [
-    "青", "蓝", "灰", "金", "褐", "绿", "紫", "暖", "冷", "白", "墨", "霞",
-]
-ADAPTIVE_TEXTURES = [
-    "柔光", "暗调", "薄雾", "余晖", "颗粒", "冷影", "暖影", "高光",
-    "低饱和", "褪色", "夜色", "晨光", "微光", "深褐", "银调", "潮汐",
-]
 
 
 def _clampf(v, lo, hi):
     return max(float(lo), min(float(hi), float(v)))
 
 
-def _adaptive_base_style(st, scene):
-    """从当前图的真实统计得到一个中性的“本图校正”起点。
+ADAPTIVE_LOOK_KEYS = (
+    "warm_film", "teal_orange", "neon", "pastel",
+    "bleach", "amber", "cool", "split",
+)
 
-    这不是固定配方：曝光、对比、饱和、色温、暗部/高光都以当前图像素统计
-    为基准；后面的 8 个方向只在这个起点周围重新采样。
-    """
+
+# 每种方向有自己的取名池，避免出现“霓虹”配“低饱和”这种名不对图。
+ADAPTIVE_NAME_POOLS = {
+    "warm_film": (
+        ("暖", "暮", "琥珀", "砂", "烛", "暮色"),
+        ("金", "褐", "暖", "橙"),
+        ("余晖", "暖影", "颗粒", "褪色", "深褐"),
+    ),
+    "teal_orange": (
+        ("青", "橙", "海", "潮", "暮"),
+        ("青", "橙", "金", "蓝"),
+        ("高光", "冷影", "余晖", "硬调", "潮汐"),
+    ),
+    "neon": (
+        ("霓", "夜", "电", "星", "紫"),
+        ("蓝", "紫", "青", "粉"),
+        ("霓虹", "夜色", "微光", "高光", "冷影"),
+    ),
+    "pastel": (
+        ("雾", "棉", "晨", "雪", "云"),
+        ("白", "粉", "灰", "蓝"),
+        ("柔光", "薄雾", "低饱和", "晨光", "轻褪"),
+    ),
+    "bleach": (
+        ("银", "盐", "灰", "铁", "霜"),
+        ("灰", "银", "白", "青"),
+        ("硬调", "褪色", "高反差", "冷影", "颗粒"),
+    ),
+    "amber": (
+        ("琥珀", "夜", "烛", "暮", "沙"),
+        ("金", "褐", "暖", "橙"),
+        ("暗调", "暖影", "夜色", "余晖", "深褐"),
+    ),
+    "cool": (
+        ("冷", "蓝", "冰", "雨", "岩"),
+        ("蓝", "青", "银", "灰"),
+        ("冷影", "夜色", "薄雾", "银调", "潮汐"),
+    ),
+    "split": (
+        ("霞", "烟", "紫", "潮", "暮"),
+        ("青", "紫", "粉", "蓝"),
+        ("分离", "微光", "高光", "潮汐", "薄雾"),
+    ),
+}
+
+
+def _adaptive_base_style(st, scene):
+    """按当前图得到一个轻校正起点，不把本来鲜艳的图先洗灰。"""
     median = float(st.get("median", 0.5))
     contrast = float(st.get("contrast", 0.60))
     sat = float(st.get("saturation", 0.32))
@@ -452,62 +488,154 @@ def _adaptive_base_style(st, scene):
     p95 = float(st.get("p95", 0.95))
     portrait = scene == "portrait"
 
-    exposure = _clampf(1.0 + (0.50 - median) * 0.28, 0.92, 1.10)
-    contrast_base = _clampf(1.0 + (0.60 - contrast) * 0.30, 0.96, 1.16)
-    sat_base = _clampf(1.0 + (0.34 - sat) * 0.55, 0.84, 1.16)
+    exposure = _clampf(1.0 + (0.50 - median) * 0.10, 0.94, 1.08)
+    contrast_base = _clampf(1.0 + (0.60 - contrast) * 0.12, 0.98, 1.08)
+    sat_base = _clampf(1.0 + (0.34 - sat) * 0.10, 0.93, 1.07)
     if portrait:
-        sat_base = min(sat_base, 1.08)
-    shadows = _clampf((0.065 - p5) * 0.45, 0.0, 0.045)
-    highlights = _clampf(-max(0.0, p95 - 0.90) * 0.45, -0.045, 0.0)
+        sat_base = min(sat_base, 1.06)
+    shadows = _clampf((0.065 - p5) * 0.30, 0.0, 0.03)
+    highlights = _clampf(-max(0.0, p95 - 0.90) * 0.30, -0.03, 0.0)
     return {
         "exposure": round(exposure, 5),
         "contrast": round(contrast_base, 5),
         "saturation": round(sat_base, 5),
-        "warmth": round(_clampf(-warmth * 0.22, -0.028, 0.028), 5),
+        "warmth": round(_clampf(-warmth * 0.10, -0.02, 0.02), 5),
         "tint": 0.0,
         "shadows": round(shadows, 5),
         "highlights": round(highlights, 5),
         "gamma": 1.0,
-        "fade": round(_clampf(0.018 + max(0.0, 0.36 - sat) * 0.10, 0.0, 0.075), 5),
+        "fade": round(_clampf(0.022 + max(0.0, 0.36 - sat) * 0.06, 0.0, 0.06), 5),
         "sh": (0.0, 0.0, 0.0),
         "hi": (0.0, 0.0, 0.0),
     }
 
 
-def _adaptive_sample_style(rng, base, st, scene):
-    """在图像自适应起点周围采样一个全新的连续配方，不做固定配方查表。"""
+def _adaptive_family_style(family, base, rng, scene):
+    """按一个明确的美术方向生成强度足够的连续配方。
+
+    参数不是固定查表：每个区间都带随机幅度和微小色相偏移，同一张图每次
+    生成都会得到不同的强弱组合；图像统计只提供中性起点和曝光/对比/饱和
+    的轻度校正。
+    """
     portrait = scene == "portrait"
-    sat_hi = 1.06 if portrait else 1.28
-    temp = rng.choice((-1.0, -0.55, 0.0, 0.55, 1.0))
-    tone = rng.uniform(-1.0, 1.0)
+    sat_hi = 1.18 if portrait else 1.50
+    b = base
+    u = rng.uniform
 
-    style = {
-        "exposure": _clampf(base["exposure"] + rng.uniform(-0.032, 0.038) + temp * 0.005, 0.90, 1.13),
-        "contrast": _clampf(base["contrast"] + tone * 0.055 + rng.uniform(-0.032, 0.032), 0.86, 1.30),
-        "saturation": _clampf(base["saturation"] * (1.0 + temp * 0.045 + rng.uniform(-0.055, 0.055)), 0.58, sat_hi),
-        "warmth": _clampf(base["warmth"] + temp * 0.013 + rng.uniform(-0.014, 0.014), -0.068, 0.068),
-        "tint": _clampf(rng.uniform(-0.017, 0.017), -0.030, 0.030),
-        "shadows": _clampf(base["shadows"] + max(0.0, tone) * 0.012 + rng.uniform(-0.010, 0.025), 0.0, 0.082),
-        "highlights": _clampf(base["highlights"] - max(0.0, tone) * 0.014 + rng.uniform(-0.025, 0.012), -0.082, 0.025),
-        "gamma": _clampf(1.0 + rng.uniform(-0.055, 0.055), 0.90, 1.10),
-        "fade": _clampf(base["fade"] + rng.uniform(0.0, 0.055), 0.0, 0.145),
-        "sh": (
-            _clampf(rng.uniform(-0.018, 0.018) + style_warm_bias(temp), -0.04, 0.04),
-            _clampf(rng.uniform(-0.012, 0.012), -0.03, 0.03),
-            _clampf(rng.uniform(-0.018, 0.018) - style_warm_bias(temp), -0.04, 0.04),
-        ),
-        "hi": (
-            _clampf(rng.uniform(-0.012, 0.022) + style_warm_bias(temp), -0.04, 0.04),
-            _clampf(rng.uniform(-0.010, 0.014), -0.03, 0.03),
-            _clampf(rng.uniform(-0.022, 0.012) - style_warm_bias(temp), -0.04, 0.04),
-        ),
+    if family == "warm_film":
+        warm = b["warmth"] + u(0.060, 0.100)
+        tint = b["tint"] + u(0.006, 0.020)
+        con = b["contrast"] + u(0.07, 0.16)
+        sat = b["saturation"] * u(0.94, 1.12)
+        exp = b["exposure"] + u(-0.01, 0.04)
+        sh = b["shadows"] + u(0.04, 0.09)
+        hi = b["highlights"] - u(0.03, 0.06)
+        gam = u(0.96, 1.04)
+        fade = u(0.10, 0.18)
+        sht = (u(0.045, 0.075), u(0.015, 0.030), -u(0.030, 0.055))
+        hit = (u(0.060, 0.090), u(0.020, 0.040), -u(0.030, 0.055))
+    elif family == "teal_orange":
+        warm = b["warmth"] + u(0.0, 0.03)
+        tint = b["tint"] + u(-0.008, 0.008)
+        con = b["contrast"] + u(0.19, 0.30)
+        sat = b["saturation"] * u(0.95, 1.15)
+        exp = b["exposure"] + u(-0.02, 0.02)
+        sh = b["shadows"] + u(0.0, 0.04)
+        hi = b["highlights"] - u(0.05, 0.09)
+        gam = u(0.86, 0.95)
+        fade = u(0.01, 0.05)
+        sht = (-u(0.060, 0.090), u(0.020, 0.040), u(0.060, 0.100))
+        hit = (u(0.060, 0.100), u(0.020, 0.040), -u(0.040, 0.070))
+    elif family == "neon":
+        warm = b["warmth"] - u(0.02, 0.06)
+        tint = b["tint"] - u(0.01, 0.03)
+        con = b["contrast"] + u(0.13, 0.27)
+        sat = b["saturation"] * u(1.15, 1.40)
+        exp = b["exposure"] + u(-0.03, 0.02)
+        sh = b["shadows"] + u(0.0, 0.05)
+        hi = b["highlights"] - u(0.06, 0.10)
+        gam = u(0.84, 0.94)
+        fade = u(0.0, 0.04)
+        sht = (-u(0.040, 0.080), u(0.0, 0.020), u(0.080, 0.120))
+        hit = (u(0.060, 0.100), u(0.0, 0.030), u(0.060, 0.100))
+    elif family == "pastel":
+        con = b["contrast"] - u(0.18, 0.28)
+        sat = b["saturation"] * u(0.55, 0.75)
+        exp = b["exposure"] + u(0.04, 0.09)
+        sh = b["shadows"] + u(0.08, 0.13)
+        hi = b["highlights"] - u(0.01, 0.04)
+        gam = u(1.04, 1.14)
+        fade = u(0.13, 0.20)
+        warm = b["warmth"] + u(-0.01, 0.02)
+        tint = b["tint"] + u(-0.008, 0.008)
+        sht = (u(0.020, 0.050), u(0.020, 0.040), u(0.030, 0.060))
+        hit = (u(0.030, 0.060), u(0.020, 0.040), u(0.0, 0.030))
+    elif family == "bleach":
+        warm = b["warmth"] + u(-0.02, 0.02)
+        tint = 0.0
+        con = b["contrast"] + u(0.24, 0.38)
+        sat = b["saturation"] * u(0.38, 0.58)
+        exp = b["exposure"] + u(-0.02, 0.03)
+        sh = b["shadows"] + u(-0.01, 0.02)
+        hi = b["highlights"] - u(0.05, 0.10)
+        gam = u(0.90, 0.98)
+        fade = u(0.02, 0.07)
+        sht = (-u(0.020, 0.040), u(0.0, 0.010), u(0.030, 0.050))
+        hit = (u(0.010, 0.030), u(0.010, 0.020), u(0.010, 0.030))
+    elif family == "amber":
+        warm = b["warmth"] + u(0.06, 0.10)
+        tint = b["tint"] + u(0.005, 0.020)
+        con = b["contrast"] + u(0.12, 0.24)
+        sat = b["saturation"] * u(0.88, 1.08)
+        exp = b["exposure"] - u(0.04, 0.09)
+        sh = b["shadows"] + u(0.08, 0.14)
+        hi = b["highlights"] - u(0.02, 0.06)
+        gam = u(1.04, 1.14)
+        fade = u(0.04, 0.09)
+        sht = (u(0.050, 0.080), u(0.020, 0.040), -u(0.020, 0.040))
+        hit = (u(0.080, 0.110), u(0.030, 0.050), -u(0.040, 0.060))
+    elif family == "cool":
+        warm = b["warmth"] - u(0.07, 0.11)
+        tint = b["tint"] + u(-0.01, 0.01)
+        con = b["contrast"] + u(0.15, 0.27)
+        sat = b["saturation"] * u(0.78, 0.96)
+        exp = b["exposure"] + u(0.0, 0.05)
+        sh = b["shadows"] + u(0.0, 0.03)
+        hi = b["highlights"] - u(0.03, 0.07)
+        gam = u(0.92, 1.0)
+        fade = u(0.0, 0.03)
+        sht = (-u(0.030, 0.050), u(0.0, 0.020), u(0.060, 0.090))
+        hit = (u(0.020, 0.040), u(0.020, 0.040), u(0.040, 0.070))
+    else:  # split
+        warm = b["warmth"] + u(-0.02, 0.04)
+        tint = b["tint"] + u(-0.02, 0.02)
+        con = b["contrast"] + u(0.10, 0.22)
+        sat = b["saturation"] * u(0.78, 1.02)
+        exp = b["exposure"] + u(-0.01, 0.04)
+        sh = b["shadows"] + u(0.02, 0.06)
+        hi = b["highlights"] - u(0.03, 0.06)
+        gam = u(0.94, 1.02)
+        fade = u(0.03, 0.08)
+        sht = (-u(0.050, 0.080), u(0.0, 0.020), u(0.080, 0.110))
+        hit = (u(0.080, 0.110), u(0.010, 0.030), -u(0.040, 0.070))
+
+    if portrait:
+        sat_hi = 1.18
+        warm = _clampf(warm, -0.075, 0.075)
+        tint = _clampf(tint, -0.03, 0.03)
+    return {
+        "exposure": _clampf(exp, 0.88, 1.16),
+        "contrast": _clampf(con, 0.76, 1.50),
+        "saturation": _clampf(sat, 0.40, sat_hi),
+        "warmth": _clampf(warm, -0.11, 0.11),
+        "tint": _clampf(tint, -0.05, 0.05),
+        "shadows": _clampf(sh, 0.0, 0.16),
+        "highlights": _clampf(hi, -0.16, 0.03),
+        "gamma": _clampf(gam, 0.80, 1.22),
+        "fade": _clampf(fade, 0.0, 0.23),
+        "sh": tuple(round(float(x), 5) for x in sht),
+        "hi": tuple(round(float(x), 5) for x in hit),
     }
-    return {k: (tuple(round(x, 5) for x in v) if isinstance(v, tuple) else round(float(v), 5))
-            for k, v in style.items()}
-
-
-def style_warm_bias(temp):
-    return 0.006 * float(temp)
 
 
 def _adaptive_signature(style):
@@ -530,26 +658,20 @@ def _adaptive_distance(a, b):
     return math.sqrt(sum((((x - y) * w) ** 2) for x, y, w in zip(a, b, weights)))
 
 
-def _adaptive_name(style, st, rng, used, avoid=None):
+def _adaptive_name(style, st, rng, used, avoid=None, family=None):
     avoid = avoid or set()
     used_textures = {str(n).split("·")[-1] for n in used if "·" in str(n)}
-    moods = list(ADAPTIVE_MOODS)
-    colors = list(ADAPTIVE_COLORS)
-    textures = list(ADAPTIVE_TEXTURES)
-    if float(st.get("median", 0.5)) < 0.42:
-        moods += ["夜", "暮", "暗", "墨"]
-    elif float(st.get("median", 0.5)) > 0.62:
-        moods += ["晨", "晴", "昼", "白"]
-    if float(st.get("saturation", 0.32)) < 0.26:
-        colors += ["灰", "银", "雾"]
-    elif float(st.get("saturation", 0.32)) > 0.46:
-        colors += ["霞", "潮", "琥珀"]
-    if float(style.get("warmth", 0.0)) > 0.015:
-        colors += ["金", "暖", "褐"]
-    elif float(style.get("warmth", 0.0)) < -0.012:
-        colors += ["冷", "青", "蓝"]
+    moods, colors, textures = ADAPTIVE_NAME_POOLS.get(
+        family, (("雾", "暮", "晨"), ("青", "蓝", "灰"), ("柔光", "暗调", "薄雾")))
+    moods = list(moods)
+    colors = list(colors)
+    textures = list(textures)
+    if float(st.get("median", 0.5)) < 0.38:
+        moods += ["夜", "墨", "暗"]
+    elif float(st.get("median", 0.5)) > 0.64:
+        moods += ["晨", "晴", "白"]
 
-    for _ in range(80):
+    for _ in range(120):
         name = rng.choice(moods) + rng.choice(colors) + "·" + rng.choice(textures)
         head = name.split("·")[0]
         if any(head[i] == head[i + 1] for i in range(len(head) - 1)):
@@ -567,76 +689,88 @@ def _adaptive_name(style, st, rng, used, avoid=None):
     return "新调·%02d" % n
 
 
-def _adaptive_desc(style):
+def _adaptive_desc(style, family=None):
     tags = []
     warm = float(style.get("warmth", 0.0))
     sat = float(style.get("saturation", 1.0))
     con = float(style.get("contrast", 1.0))
-    if warm > 0.015:
+    if warm > 0.025:
         tags.append("暖调")
-    elif warm < -0.012:
+    elif warm < -0.020:
         tags.append("冷调")
-    if sat < 0.90:
+    if sat < 0.78:
         tags.append("低饱和")
-    elif sat > 1.08:
+    elif sat > 1.10:
         tags.append("浓彩")
-    if con > 1.12:
+    if con > 1.16:
         tags.append("硬朗")
-    elif con < 0.97:
+    elif con < 0.92:
         tags.append("柔和")
-    if float(style.get("fade", 0.0)) > 0.065:
+    if float(style.get("fade", 0.0)) > 0.085:
         tags.append("轻褪色")
+    # 不把内部方向名写进候选描述：每次生成只按本图实际参数给标签，
+    # 避免用户看到“又是那 8 个固定名字”。
     return "本图专属 · " + (" / ".join(tags) if tags else "均衡影调")
 
 
 def adaptive_style_plan(info, seed=0, count=8, avoid_names=None):
-    """按当前图像统计重新生成一组连续风格，不复用固定 STYLES 配方。"""
+    """按当前图像统计重新生成一组强度足够的风格，不复用固定 STYLES 配方。"""
     st = info.get("stats") or {}
     scene = info.get("scene") or "generic"
     base = _adaptive_base_style(st, scene)
     rng = random.Random(int(seed) & 0x7FFFFFFF if seed else int(time.time_ns() & 0x7FFFFFFF))
     fixed_sigs = [_adaptive_signature(s) for s in STYLES.values()]
     avoid = set(str(x) for x in (avoid_names or []) if x)
+    families = list(ADAPTIVE_LOOK_KEYS)
+    rng.shuffle(families)
     chosen = []
 
-    for _ in range(500):
-        style = _adaptive_sample_style(rng, base, st, scene)
+    # 先从 8 个美术方向各取一个；拒绝离固定配方太近、或彼此太像的组合。
+    for attempt in range(800):
+        family = families[attempt % len(families)]
+        style = _adaptive_family_style(family, base, rng, scene)
         sig = _adaptive_signature(style)
-        if min(_adaptive_distance(sig, f) for f in fixed_sigs) < 0.012:
+        if min(_adaptive_distance(sig, f) for f in fixed_sigs) < 0.030:
             continue
-        if any(_adaptive_distance(sig, _adaptive_signature(x)) < 0.028 for x in chosen):
+        if any(_adaptive_distance(sig, _adaptive_signature(x[0])) < 0.075 for x in chosen):
             continue
-        chosen.append(style)
+        chosen.append((style, family))
         if len(chosen) >= count:
             break
 
-    # 极端低对比/纯色图可能很难找到足够远的点；放宽固定配方距离，仍保持组内差异。
+    # 极端纯色/低对比图仍可能凑不满；放宽组内距离，但保持每个方向仍有差异。
     while len(chosen) < count:
-        style = _adaptive_sample_style(rng, base, st, scene)
+        family = rng.choice(families)
+        style = _adaptive_family_style(family, base, rng, scene)
         sig = _adaptive_signature(style)
-        if all(_adaptive_distance(sig, _adaptive_signature(x)) > 0.012 for x in chosen):
-            chosen.append(style)
+        if all(_adaptive_distance(sig, _adaptive_signature(x[0])) > 0.018 for x in chosen):
+            chosen.append((style, family))
 
     used = set()
     out = []
-    for style in chosen[:count]:
-        name = _adaptive_name(style, st, rng, used, avoid)
+    for style, family in chosen[:count]:
+        name = _adaptive_name(style, st, rng, used, avoid, family)
         used.add(name)
-        out.append({"name": name, "style": style, "desc": _adaptive_desc(style)})
+        out.append({
+            "name": name,
+            "style": style,
+            "desc": _adaptive_desc(style, family),
+            "look": family,
+        })
     return out
 
 
 def protect_adaptive_target(src, target, boxes=None):
-    """把自适应风格限制在肤色、高光和暗部安全范围内，避免脏脸/死黑/死白。"""
+    """强风格下保住肤色、高光和暗部，避免脏脸/死黑/死白。"""
     skin = skin_mask(src, boxes)
     if float(skin.mean()) > 0.002:
-        keep = 0.40 + 0.60 * (1.0 - skin[:, :, None])
+        # 只让肤色吃到 28% 的目标色，保留更多原始肤色。
+        keep = 0.28 + 0.72 * (1.0 - skin[:, :, None])
         target = src * (1.0 - keep) + target * keep
     l = luma(src)[..., None]
-    protect = np.clip((l - 0.88) / 0.12, 0, 1) + np.clip((0.10 - l) / 0.10, 0, 1)
-    target = target * (1.0 - protect * 0.45) + src * (protect * 0.45)
+    protect = np.clip((l - 0.90) / 0.10, 0, 1) + np.clip((0.08 - l) / 0.08, 0, 1)
+    target = target * (1.0 - protect * 0.32) + src * (protect * 0.32)
     return clip01(target)
-
 
 
 def artistic_grade(rgb, amount=0.0, preserve_bw=False):
@@ -1040,19 +1174,22 @@ def run(cfg):
             for name in names[:3]:
                 plans.append((name, 1.0, "按文字方向生成的本地色彩目标"))
     else:  # auto
+        # 自动匹配本来就是为了“出风格”；在用户艺术感基础上再加一层，
+        # 避免默认 35% 时仍然太接近原图。固定配方模式保持用户原值。
+        auto_art = min(1.0, art + 0.20)
         if adaptive:
-            # v2.74：不查固定配方表；按当前图像统计重新采样 8 个连续风格。
+            # v2.75：不查固定配方表；8 个美术方向各自采样强度与色相。
             adaptive_plans = adaptive_style_plan(info, seed=seed, count=8, avoid_names=avoid_names)
             plans = [(p["name"], 1.0, p["desc"]) for p in adaptive_plans]
             if flux_path:
                 ref = load_rgb(flux_path)
                 base_target = palette_target(src, ref, 0.80, boxes) if ref is not None else None
                 if base_target is not None:
-                    base_target = artistic_grade(base_target, art)
+                    base_target = artistic_grade(base_target, auto_art)
                     plan_targets = []
                     for p in adaptive_plans:
                         st = boost_style(p["style"], style_strength)
-                        local = artistic_grade(apply_style(src, st), art,
+                        local = artistic_grade(apply_style(src, st), auto_art,
                                                preserve_bw=(float(st.get("saturation", 1.0)) < 0.05))
                         local = protect_adaptive_target(src, local, boxes)
                         plan_targets.append(clip01(base_target * 0.55 + local * 0.45))
@@ -1090,7 +1227,7 @@ def run(cfg):
         elif adaptive_plans is not None and i < len(adaptive_plans):
             # 每图新配方：按用户强度放大后，再套艺术调色和肤色/高光保护。
             st = boost_style(adaptive_plans[i]["style"], style_strength)
-            target = artistic_grade(apply_style(src, st), art,
+            target = artistic_grade(apply_style(src, st), auto_art,
                                     preserve_bw=(float(st.get("saturation", 1.0)) < 0.05))
             target = protect_adaptive_target(src, target, boxes)
         else:
@@ -1127,11 +1264,12 @@ def run(cfg):
     if flux_dir:
         shutil.rmtree(flux_dir, ignore_errors=True)
     if adaptive:
-        notes.append("本次按当前图重新生成 8 个独有风格，不复用固定配方。")
+        notes.append("本次按当前图重新生成 8 个独有风格，不复用固定配方；自动匹配已额外加入艺术增强。")
     elif mode == "auto":
         notes.append("本次沿用固定 8 个风格配方，结果稳定可复现。")
-    notes.append("已应用风格强度 %d%%、滤镜浓度 %d%%、艺术感 %d%%。" % (
-        int(round(style_strength * 100)), int(round(density * 100)), int(round(art * 100))))
+    notes.append("已应用风格强度 %d%%、滤镜浓度 %d%%、艺术感 %d%%%s。" % (
+        int(round(style_strength * 100)), int(round(density * 100)), int(round(art * 100)),
+        "（自动匹配另加 20% 艺术增强）" if adaptive else ""))
     return {
         "ok": True,
         "mode": mode,
