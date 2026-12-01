@@ -2508,6 +2508,7 @@ namespace ImageBatchTool
         string outputDir = "";
         CubeLut activeLut = null;
         string activeLutPath = null;
+        bool aiLutFullStrength = false; // AI 工作台刚套用的 LUT：保持 100% 强度，和候选预览一致
         string lutMode = "log";
         Bitmap cachedBase = null;
         Bitmap cachedSmall = null;
@@ -4136,13 +4137,13 @@ namespace ImageBatchTool
                         foreach (var lp in lutFiles)
                             if (Path.GetFileNameWithoutExtension(lp) == lutName)
                             {
-                                activeLutPath = lp; activeLut = null; lutAnalyzed = false; ResetAiCache();
+                                activeLutPath = lp; activeLut = null; lutAnalyzed = false; aiLutFullStrength = false; ResetAiCache();
                                 break;
                             }
                         QueuePreview();
                         break;
                     case "deselectlut":
-                        activeLutPath = null; activeLut = null; lutAnalyzed = false;
+                        activeLutPath = null; activeLut = null; lutAnalyzed = false; aiLutFullStrength = false;
                         QueuePreview();
                         break;
                     case "renamelut": {
@@ -4159,7 +4160,7 @@ namespace ImageBatchTool
                             try { File.Move(src, dst); }
                             catch (Exception ex) { Send("{\"type\":\"toast\",\"msg\":\"重命名失败：" + ex.Message.Replace("\"", "'") + "\"}"); break; }
                             LoadLuts(Path.Combine(Application.StartupPath, "luts"));
-                            if (wasActive) { activeLutPath = dst; activeLut = null; lutAnalyzed = false; }
+                            if (wasActive) { activeLutPath = dst; activeLut = null; lutAnalyzed = false; aiLutFullStrength = false; }
                             SendState();
                             Send("{\"type\":\"toast\",\"msg\":\"已重命名为 " + newName + "\"}");
                             Log("重命名 LUT: " + oldName + " -> " + newName);
@@ -4174,7 +4175,7 @@ namespace ImageBatchTool
                             try { File.Delete(dp); }
                             catch (Exception ex) { Send("{\"type\":\"toast\",\"msg\":\"删除失败：" + ex.Message.Replace("\"", "'") + "\"}"); break; }
                             LoadLuts(Path.Combine(Application.StartupPath, "luts"));
-                            if (dActive) { activeLutPath = null; activeLut = null; lutAnalyzed = false; ResetAiCache(); QueuePreview(); }
+                            if (dActive) { activeLutPath = null; activeLut = null; lutAnalyzed = false; aiLutFullStrength = false; ResetAiCache(); QueuePreview(); }
                             SendState();
                             Send("{\"type\":\"toast\",\"msg\":\"已删除 LUT：" + dname + "\"}");
                             Log("删除 LUT: " + dp);
@@ -4885,7 +4886,7 @@ namespace ImageBatchTool
                 int s = li + 7; int e2 = json.IndexOf('"', s);
                 if (e2 > s) {
                     string p = json.Substring(s, e2 - s).Replace("\\\\", "\\");
-                    if (File.Exists(p)) activeLutPath = p;
+                    if (File.Exists(p)) { activeLutPath = p; aiLutFullStrength = false; }
                 }
             }
             int mi = json.IndexOf("\"mode\":\"");
@@ -4961,11 +4962,18 @@ namespace ImageBatchTool
             activeLutPath = path;
             activeLut = null;
             lutAnalyzed = false;
+            // AI 工作台候选预览是按 LUT 全浓度生成的；套用时也保持 100%，
+            // 否则旧的 50% 默认强度会把风格削掉一半，看起来“套用后不够强”。
+            aiLutFullStrength = true;
+            par["filterStrength"] = 100;
+            par["chroma"] = 100;
+            par["filmContrast"] = 0;
             ResetAiCache();
             Log("AI LUT 套用: " + path);
             SendState();
             QueuePreview();
-            Send("{\"type\":\"ailutapplied\",\"path\":" + JsonStr(activeLutPath) + ",\"name\":" + JsonStr(Path.GetFileNameWithoutExtension(activeLutPath)) + "}");
+            Send("{\"type\":\"ailutapplied\",\"path\":" + JsonStr(activeLutPath) + ",\"name\":" + JsonStr(Path.GetFileNameWithoutExtension(activeLutPath)) +
+                 ",\"filterStrength\":100,\"chroma\":100,\"filmContrast\":0,\"lutmode\":" + JsonStr(lutMode) + "}");
             Send("{\"type\":\"toast\",\"msg\":" + JsonStr("已套用 AI LUT：" + Path.GetFileNameWithoutExtension(path)) + "}");
         }
 
@@ -8539,6 +8547,12 @@ namespace ImageBatchTool
                     albRescanFullPending = false;
                 }
                 if (rescan) StartAlbumScan(true, rescanFull);
+                else
+                {
+                    // 不依赖前端消息类型（albstats / albcount）都必须排程一次；
+                    // 冷启动、热启动和“无文件变化”的自动更新都会走到这里。
+                    try { AiScheduleIdleIndex(); } catch { }
+                }
             }
         }
 
@@ -8978,8 +8992,10 @@ namespace ImageBatchTool
             try
             {
                 if (cnt <= 0) cnt = 100;
-                var sb = new System.Text.StringBuilder();
                 int end = Math.Min(albItems.Count, off + cnt);
+                int pageCount = Math.Max(0, end - off);
+                int initialCapacity = 64 + Math.Min(pageCount, 2000) * 160;
+                var sb = new System.Text.StringBuilder(initialCapacity);
                 sb.Append("{\"type\":\"albpage\",\"offset\":").Append(off).Append(",\"total\":").Append(albItems.Count).Append(",\"items\":[");
                 for (int i = off; i < end; i++)
                 {
@@ -10854,6 +10870,18 @@ namespace ImageBatchTool
             src.UnlockBits(data);
         }
 
+        static int HistogramMedian(int[] histogram, long sampleCount)
+        {
+            long target = sampleCount / 2 + 1;
+            long cumulative = 0;
+            for (int value = 0; value < histogram.Length; value++)
+            {
+                cumulative += histogram[value];
+                if (cumulative >= target) return value;
+            }
+            return 0;
+        }
+
         void ApplyLUT(Bitmap src)
         {
             // 懒加载 LUT（换 LUT 后 activeLut 被置空，这里补载）
@@ -10915,8 +10943,8 @@ namespace ImageBatchTool
                     Log("AI分析LUT: 色温=" + (cachedLutWarm>0?"偏暖":"偏冷") + cachedLutWarm.ToString("F2") +
                         " 对比=" + cachedLutContrast.ToString("F2") + " 饱和倾向=" + cachedLutSaturation.ToString("F2"));
                     // 根据 LUT 类型自动推荐参数
-                    // 自动/AI模式默认：滤镜强度50，色度100
-                    int recommended = 50;
+                    // 自动/AI模式默认：滤镜强度50，色度100；AI 工作台套用则保持 100%。
+                    int recommended = aiLutFullStrength ? 100 : 50;
                     int recommendedChroma = 100;
                     par["filterStrength"] = recommended;
                     par["chroma"] = recommendedChroma;
@@ -10998,22 +11026,20 @@ namespace ImageBatchTool
                 else
                 {
                 // 采样统计（步长3加速）
-                var rSamples = new List<int>();
-                var gSamples = new List<int>();
-                var bSamples = new List<int>();
-                var lumSamples = new List<int>();
-                var hist = new int[256];
+                var rHist = new int[256];
+                var gHist = new int[256];
+                var bHist = new int[256];
+                var lumHist = new int[256];
                 long total = 0;
                 for (int y = 0; y < H; y += 3) {
                     int row = y * stride;
                     for (int x = 0; x < W; x += 3) {
                         int i = row + x*4;
                         int b = buf[i], g = buf[i+1], r = buf[i+2];
-                        rSamples.Add(r); gSamples.Add(g); bSamples.Add(b);
+                        rHist[r]++; gHist[g]++; bHist[b]++;
                         int lum = (int)(0.299*r + 0.587*g + 0.114*b);
-                        lumSamples.Add(lum);
                         if (lum < 0) lum = 0; else if (lum > 255) lum = 255;
-                        hist[lum]++;
+                        lumHist[lum]++;
                         total++;
                     }
                 }
@@ -11023,10 +11049,9 @@ namespace ImageBatchTool
                 bool needPreCalib = lutIsLogType;
                 bool doMildAuto = (mode == 1 && !lutIsLogType);
                 // 计算通道中值（AI引擎需要，无论是否预校准）
-                rSamples.Sort(); gSamples.Sort(); bSamples.Sort();
-                double medR = rSamples[rSamples.Count/2];
-                double medG = gSamples[gSamples.Count/2];
-                double medB = bSamples[bSamples.Count/2];
+                double medR = HistogramMedian(rHist, total);
+                double medG = HistogramMedian(gHist, total);
+                double medB = HistogramMedian(bHist, total);
                 if (needPreCalib || doMildAuto) {
                     double medGray = (medR + medG + medB) / 3.0;
                     wbR = medGray / Math.Max(medR, 1);
@@ -11046,8 +11071,7 @@ namespace ImageBatchTool
                     wbR = 1.0; wbG = 1.0; wbB = 1.0;
                 }
                 // 曝光校准：中值亮度（无论是否预校准，都要算出来用于AI调整）
-                lumSamples.Sort();
-                double medLum = lumSamples[lumSamples.Count/2];
+                double medLum = HistogramMedian(lumHist, total);
                 // 输入侧曝光校正策略：
                 // - Log 型 LUT：恒做（0.8~1.2，灰片转换需要正确的中灰输入）
                 // - 自动模式 + 创意型 LUT：恒做温和校正（0.9~1.1），向中灰靠拢但幅度克制，
@@ -12509,7 +12533,11 @@ namespace ImageBatchTool
                             AiScheduleIdleIndex();
                             return;
                         }
-                        AiEnsureSearch(true);
+                        // 只有「索引未完成」或「索引条目少于当前相册」时才强制核对；
+                        // 已完整索引时只确保查询服务启动，避免每次热启动都重扫全库。
+                        int need = AiCurrentItemCount();
+                        bool force = !aiIndexDone || aiIndexItemCount < need;
+                        AiEnsureSearch(force);
                     }
                     catch { }
                 }, null, 12000, System.Threading.Timeout.Infinite);

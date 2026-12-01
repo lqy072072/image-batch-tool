@@ -64,7 +64,7 @@ namespace ImageBatchInstaller
             StartPosition = FormStartPosition.CenterScreen;
             BackColor = BgColor;
             ForeColor = TextColor;
-            Text = "图片批处理工具 v2.69";
+            Text = "图片批处理工具 v2.73";
             DoubleBuffered = true;
 
             ApplyWindowRoundedRegion();
@@ -104,7 +104,7 @@ namespace ImageBatchInstaller
             AddCloseCircle(16, 12);
 
             var titleText = new Label();
-            titleText.Text = "图片批处理工具 v2.69 安装向导";
+            titleText.Text = "图片批处理工具 v2.73 安装向导";
             titleText.ForeColor = SubTextColor;
             titleText.Font = new Font("微软雅黑", 9f);
             titleText.AutoSize = false;
@@ -215,7 +215,7 @@ namespace ImageBatchInstaller
             {
                 subtitleLabel.Text = "安装向导";
                 var welcome = new Label();
-                welcome.Text = "版本 2.69\n\n点击\"下一步\"继续安装，或\"取消\"退出安装。";
+                welcome.Text = "版本 2.73\n\n点击\"下一步\"继续安装，或\"取消\"退出安装。";
                 welcome.Font = new Font("微软雅黑", 10.5f);
                 welcome.ForeColor = TextColor;
                 welcome.BackColor = BgColor;
@@ -432,12 +432,19 @@ namespace ImageBatchInstaller
                 bool wantShortcut = silentMode ? true : pendingShortcut;
                 if (!wantAlbum && !wantEdit) throw new Exception("没有选择任何安装组件");
 
+                bool hadAlbum = Directory.Exists(Path.Combine(targetPath, "相册"));
+                bool hadEdit = Directory.Exists(Path.Combine(targetPath, "图片编辑"));
+
                 UpdateStatus("创建目录...");
                 if (!Directory.Exists(targetPath))
                     Directory.CreateDirectory(targetPath);
 
                 UpdateStatus("关闭正在运行的程序...");
                 CloseRunningInstances(targetPath);
+
+                // v2.71：旧安装包把打包机的 cache（AI 索引、WebView2 页面缓存）一起带进了
+                // 安装目录，升级后会继续复用旧索引/旧前端。这里只清可再生缓存，不动照片和设置。
+                CleanStaleModuleCaches(targetPath, wantAlbum, wantEdit);
 
                 string myExe = Process.GetCurrentProcess().MainModule.FileName;
                 long footerPos;
@@ -512,6 +519,13 @@ namespace ImageBatchInstaller
                 code = ExtractArchive(sevenZipExe, commonArchive, targetPath, tempDir, delegate {}, out sevenZipOutput);
                 if (code != 0) throw new Exception("公共文件解压失败，代码 " + code + "：\n" + sevenZipOutput);
 
+                // 归档里仍可能带着历史 cache，解压后再清一次，确保新前端与新索引从空开始。
+                CleanStaleModuleCaches(targetPath, wantAlbum, wantEdit);
+
+                // common 包只带最新可执行文件，可能包含未选组件；新目录下不能留下半套程序。
+                if (!wantEdit && !hadEdit) TryDeleteDir(Path.Combine(targetPath, "图片编辑"));
+                if (!wantAlbum && !hadAlbum) TryDeleteDir(Path.Combine(targetPath, "相册"));
+
                 SetProgress(90);
                 UpdateStatus("统一皮肤配置...");
                 NormalizeSkinDefaults(targetPath, wantAlbum, wantEdit);
@@ -564,6 +578,93 @@ namespace ImageBatchInstaller
                 }
                 MessageBox.Show("安装失败: " + ex.Message, "错误", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
+        }
+
+        void TryDeleteDir(string dir)
+        {
+            for (int attempt = 0; attempt < 3; attempt++)
+            {
+                try
+                {
+                    if (Directory.Exists(dir)) Directory.Delete(dir, true);
+                    return;
+                }
+                catch
+                {
+                    if (attempt < 2) System.Threading.Thread.Sleep(400);
+                }
+            }
+        }
+
+        // 只清可再生的缓存：AI 索引、相册扫描索引、WebView2 页面缓存。
+        // 高于 2.72 的重复安装不再清，避免每次升级都重扫大库；2.72 自身重装仍清一次以修复旧缓存。
+        void CleanStaleModuleCaches(string targetPath, bool album, bool edit)
+        {
+            try
+            {
+                Version existing = ReadInstalledVersion();
+                if (existing != null && existing > new Version(2, 72)) return;
+                string[] dirs;
+                if (album && edit)
+                {
+                    dirs = new string[] {
+                        Path.Combine(targetPath, "相册", "cache", "search"),
+                        Path.Combine(targetPath, "相册", "cache", "index"),
+                        Path.Combine(targetPath, "相册", "cache", "webview2"),
+                        Path.Combine(targetPath, "图片编辑", "cache", "webview2")
+                    };
+                }
+                else if (album)
+                {
+                    dirs = new string[] {
+                        Path.Combine(targetPath, "相册", "cache", "search"),
+                        Path.Combine(targetPath, "相册", "cache", "index"),
+                        Path.Combine(targetPath, "相册", "cache", "webview2")
+                    };
+                }
+                else
+                {
+                    dirs = new string[] { Path.Combine(targetPath, "图片编辑", "cache", "webview2") };
+                }
+                foreach (string dir in dirs)
+                {
+                    for (int attempt = 0; attempt < 3; attempt++)
+                    {
+                        try
+                        {
+                            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+                            break;
+                        }
+                        catch
+                        {
+                            if (attempt < 2) System.Threading.Thread.Sleep(500);
+                        }
+                    }
+                }
+            }
+            catch { }
+        }
+
+        Version ReadInstalledVersion()
+        {
+            Version best = null;
+            string[] keys = new string[] { "ImageBatchTool_Album", "ImageBatchTool_Edit" };
+            foreach (string keyName in keys)
+            {
+                try
+                {
+                    using (RegistryKey k = Registry.CurrentUser.OpenSubKey(
+                        @"Software\Microsoft\Windows\CurrentVersion\Uninstall\" + keyName))
+                    {
+                        if (k == null) continue;
+                        string s = k.GetValue("DisplayVersion") as string;
+                        Version v;
+                        if (!string.IsNullOrEmpty(s) && Version.TryParse(s, out v) && (best == null || v > best)) best = v;
+                    }
+                }
+                catch { }
+            }
+            return best;
         }
 
         void CopyRange(string sourceFile, long start, long len, string destFile)
@@ -622,7 +723,7 @@ namespace ImageBatchInstaller
         void WriteRootReadme(string targetPath, bool album, bool edit)
         {
             var sb = new StringBuilder();
-            sb.AppendLine("图片批处理工具 v2.69");
+            sb.AppendLine("图片批处理工具 v2.73");
             sb.AppendLine();
             if (album) sb.AppendLine("相册：相册\\相册.exe");
             if (edit) sb.AppendLine("图片编辑：图片编辑\\图片编辑.exe");
@@ -652,8 +753,8 @@ namespace ImageBatchInstaller
             using (RegistryKey k = Registry.CurrentUser.CreateSubKey(baseKey + "\\" + keyName))
             {
                 if (k == null) return;
-                k.SetValue("DisplayName", "图片批处理工具 v2.69（" + component + "）");
-                k.SetValue("DisplayVersion", "2.69");
+                k.SetValue("DisplayName", "图片批处理工具 v2.73（" + component + "）");
+                k.SetValue("DisplayVersion", "2.73");
                 k.SetValue("Publisher", "純潔の工口君");
                 k.SetValue("InstallLocation", targetPath);
                 k.SetValue("DisplayIcon", iconPath);

@@ -392,6 +392,9 @@ body.skin-light .alb-search-cancel { color:#2f6fb8; }
 .alb-opt-sec-title { display:flex; align-items:center; gap:6px; padding:2px 7px 6px; color:#8f959d; font-size:10px; letter-spacing:.3px; }
 .alb-opt-note { color:#76a9df; font-size:9px; border:1px solid #3f5d7e; border-radius:8px; padding:0 5px; line-height:14px; }
 .alb-ctl-row { display:flex; gap:4px; padding:0 5px; }
+.alb-ai-status { color:#8f959d; font-size:10px; line-height:1.45; padding:5px 7px 0; min-height:14px; }
+.alb-ai-status.warn { color:#d8a45e; }
+.alb-ai-status.ok { color:#79b88a; }
 .alb-ctl-primary { flex:1.55; }
 .alb-ctl-sub { flex:1; }
 .alb-ctl { flex:1; min-width:0; padding:5px 2px; border:1px solid #4a4c53; border-radius:5px; background:#383a3f; color:#d8dce1; font-size:11px; line-height:18px; cursor:pointer; user-select:none; transition:background .15s ease, border-color .15s ease, box-shadow .15s ease, color .15s ease; }
@@ -425,6 +428,9 @@ body.skin-light .alb-perf-seg span.on { background:#3f6fb5; border-color:#5b8bd1
 body.skin-light .alb-opt-menu { background:#ffffff; border-color:#d1d1d6; box-shadow:0 12px 28px rgba(0,0,0,.16); }
 body.skin-light .alb-opt-sec { border-color:#e6e6ec; }
 body.skin-light .alb-opt-sec-title { color:#85858c; }
+body.skin-light .alb-ai-status { color:#85858c; }
+body.skin-light .alb-ai-status.warn { color:#a66b16; }
+body.skin-light .alb-ai-status.ok { color:#2e7d48; }
 body.skin-light .alb-ctl { background:#f4f4f7; color:#333; border-color:#d6d6dc; }
 body.skin-light .alb-ctl:hover { background:#ececef; color:#111; border-color:#c9c9d1; }
 body.skin-light .alb-ctl.on { background:linear-gradient(180deg,#3b8ee6,#2c77c9); color:#fff; border-color:#5da6eb; box-shadow:0 0 0 2px rgba(43,127,224,.14),inset 0 1px 0 rgba(255,255,255,.2); }
@@ -1244,6 +1250,7 @@ window.addEventListener('mouseup', function(e) {
               <button class="alb-ctl alb-ctl-primary" id="albAiMainBtn" onclick="event.stopPropagation();albAiCtl('toggle')" title="开始 / 暂停 / 继续 AI 标签索引">开始</button>
               <button class="alb-ctl alb-ctl-sub" id="albAiMoreBtn" onclick="event.stopPropagation();albAiCtl('more')" title="索引进行中可停止；空闲或暂停时可重新启动索引">重新</button>
             </div>
+            <div class="alb-ai-status" id="albAiStatus">正在检查语义 / 文字 / 物体三模型索引…</div>
             <div class="alb-opt-perf alb-opt-perf-inline">
               <div class="alb-opt-perf-title"><span>索引性能</span><span id="albPerfNow">均衡</span></div>
               <div class="alb-perf-seg" id="albPerfSeg">
@@ -2421,24 +2428,29 @@ if (window.chrome && chrome.webview) {
       if (typeof m.ocr !== 'undefined') A.aiOcr = !!m.ocr;
       if (typeof m.obj !== 'undefined') A.aiObj = !!m.obj;
       if (phase === 'run' || phase === 'start' || phase === 'load') {
+        A.aiPending = false;
         A.aiPaused = false;
         A.aiIndexing = true;
         A.aiDone = Number(m.done) || 0;
         A.aiTotal = Number(m.total) || A.aiTotal || 0;
         A.aiCount = Number(m.count) || A.aiCount || 0;
       } else if (phase === 'pausing' || phase === 'paused') {
+        A.aiPending = false;
         A.aiIndexing = false;
         A.aiPaused = true;
       } else if (phase === 'resume' || phase === 'restarting') {
+        A.aiPending = false;
         A.aiPaused = false;
         A.aiIndexing = true;
       } else if (phase === 'done') {
+        A.aiPending = false;
         A.aiPaused = false;
         A.aiIndexing = false;
         A.aiDone = Number(m.total) || A.aiDone || 0;
         A.aiTotal = Number(m.total) || A.aiTotal || 0;
         A.aiCount = Number(m.count) || A.aiCount || 0;
       } else if (phase === 'ready') {
+        A.aiPending = false;
         A.aiPaused = false;
         A.aiReady = true;
         A.aiIndexing = false;
@@ -2447,11 +2459,12 @@ if (window.chrome && chrome.webview) {
         A.aiCount = Number(m.count) || A.aiCount || 0;
         A.aiError = '';
       } else if (phase === 'unavailable' || phase === 'error') {
+        A.aiPending = false;
         A.aiPaused = false;
         A.aiIndexing = false;
-        A.aiPending = false;
         A.aiError = (m.reason || 'AI 不可用');
       } else if (phase === 'idle' || phase === 'stopped') {
+        A.aiPending = false;
         A.aiIndexing = false;
       }
       if (A.searchMode) {
@@ -2625,12 +2638,14 @@ if (window.chrome && chrome.webview) {
       A.vSpace = null;
       A.vList = null;
       A.vDirty = true;
+      A.lastFullRenderAt = 0;
       A.pageOff = 0;
       albRender();
       post('albpage|0|2000');
       post('albmeta');
       post('albfolders');
       // 扫描完成后在后台增量建立 AI 语义/OCR 索引；已索引的文件会跳过，只补新增/变更项。
+      if(!A.aiReady && !A.aiIndexing && !A.aiPaused) A.aiPending = true;
       post('albaiensureidle');
       albUpdateRunBtns();
     } else if (m.type === 'albcount') {
@@ -2639,6 +2654,9 @@ if (window.chrome && chrome.webview) {
       window._alb.total = m.total || window._alb.total;
       const sub3 = document.getElementById('albSub');
       if (sub3) sub3.textContent = '已自动更新';
+      // 自动更新不会发送 albstats，但同样需要确保后台三模型索引已排程。
+      if(!window._alb.aiReady && !window._alb.aiIndexing && !window._alb.aiPaused) window._alb.aiPending = true;
+      post('albaiensureidle');
       albUpdateRunBtns();
     } else if (m.type === 'albpage') {
       const items = m.items || [];
@@ -2654,8 +2672,18 @@ if (window.chrome && chrome.webview) {
       window._alb.vDirty = true;
       const A2 = window._alb;
       A2.autoTarget = Math.max(A2.autoTarget || 0, A2.total || 0);
-      // 全量加载阶段只维护数据，界面用虚拟滚动窗口；普通分页才增量追加。
-      if (A2.fullLoading || A2.dataLoaded) {
+      // 全量加载时合并高频分页刷新，继续显示渐进结果，最后一页始终立即刷新。
+      const isFullLoading = A2.fullLoading;
+      const pageFinished = isFullLoading &&
+        (A2.pageOff >= A2.autoTarget || A2.items.length >= A2.total || (!added.length && !items.length));
+      const now = Date.now();
+      const renderFullPage = pageFinished || !A2.lastFullRenderAt || now - A2.lastFullRenderAt >= 400;
+      if (isFullLoading) {
+        if (renderFullPage) {
+          if (!albVirtualRender() && A2.tab !== 'map' && !(A2.tab === 'person' && A2.person < 0)) albRender();
+          A2.lastFullRenderAt = Date.now();
+        }
+      } else if (A2.dataLoaded) {
         if (!albVirtualRender() && A2.tab !== 'map' && !(A2.tab === 'person' && A2.person < 0)) albRender();
       } else if (!albAppendPage(added)) {
         albRender();
@@ -2673,13 +2701,10 @@ if (window.chrome && chrome.webview) {
         // v2.63 大库修复：扫描阶段已经流式铺过前 2500 项，第一页 2000 项可能全是
         // 重复项（added=0）。旧逻辑把 added=0 误判为“全部加载完成”，上万项时只停在
         // 4500 项不再翻页。是否完成只看页码是否追平总数，不看本页新增数量。
-        const pageFinished = A2.pageOff >= A2.autoTarget || A2.items.length >= A2.total;
-        if (pageFinished || (!added.length && !items.length)) {
+        if (pageFinished) {
           A2.fullLoading = false;
           A2.autoPreload = false;
           A2.dataLoaded = true;
-          A2.vDirty = true;
-          albVirtualRender();
           albUpdateFootInfo();
           albValidateLoadedState();
         } else {
@@ -3229,7 +3254,7 @@ document.addEventListener("keydown",function(e){
   },{passive:false});
 })();
 // ==================== 相册 UI ====================
-window._alb = {root:'',roots:[],items:[],byPath:{},thumbs:{},thumbReq:{},thumbFail:{},cellMap:{},thumbQueue:[],thumbActive:0,tab:'all',sel:false,selSet:{},viewerPath:null,viewerData:null,viewerLivePlaying:false,loading:true,total:0,scanItems:0,scanDone:0,scanTotal:0,scanPaused:false,scanRunning:false,allPaths:null,selAllActive:false,selAllWant:false,selAllPending:false,map:null,layer:null,leafletLoading:false,lastDraw:0,faces:null,faceBusy:false,facePaused:false,faceDone:0,faceTotal:0,person:-1,device:'',timeSort:false,collapsed:{},autoPreload:false,autoTarget:0,autoTimer:null,fullLoading:false,dataLoaded:false,virtualActive:false,vSpace:null,vList:null,vDirty:true,vRaf:0,vCols:0,vCw:150,vRowH:160,pageOff:0,virtualFallback:false,searchMode:false,search:'',searchTotal:0,searchTimer:null,mapFocus:null,mapMarkers:[],aiReady:false,aiIndexing:false,aiPaused:false,aiDone:0,aiTotal:0,aiCount:0,aiOcr:false,aiObj:false,aiPerf:'mid',aiPending:false,aiResults:null,aiResultsQ:'',aiError:'',searchTagOnly:'',meta:{items:{},albums:[],searches:[],saved:[],people:{names:{},hidden:{}}},folders:[],treeOpen:false,treeFold:{},treeLarge:false,treeRoots:null,treeRootsSrc:null,treeShow:{},folderRoot:'',folderPath:'',albumId:'',favOnly:false,minRating:0,savedSearches:[],searchHistory:[],personShowHidden:false,importKind:'',importPath:''};
+window._alb = {root:'',roots:[],items:[],byPath:{},thumbs:{},thumbReq:{},thumbFail:{},cellMap:{},thumbQueue:[],thumbActive:0,tab:'all',sel:false,selSet:{},viewerPath:null,viewerData:null,viewerLivePlaying:false,loading:true,total:0,scanItems:0,scanDone:0,scanTotal:0,scanPaused:false,scanRunning:false,allPaths:null,selAllActive:false,selAllWant:false,selAllPending:false,map:null,layer:null,leafletLoading:false,lastDraw:0,faces:null,faceBusy:false,facePaused:false,faceDone:0,faceTotal:0,person:-1,device:'',timeSort:false,collapsed:{},autoPreload:false,autoTarget:0,autoTimer:null,fullLoading:false,dataLoaded:false,lastFullRenderAt:0,virtualActive:false,vSpace:null,vList:null,vDirty:true,vRaf:0,vCols:0,vCw:150,vRowH:160,pageOff:0,virtualFallback:false,searchMode:false,search:'',searchTotal:0,searchTimer:null,mapFocus:null,mapMarkers:[],aiReady:false,aiIndexing:false,aiPaused:false,aiDone:0,aiTotal:0,aiCount:0,aiOcr:false,aiObj:false,aiPerf:'mid',aiPending:false,aiResults:null,aiResultsQ:'',aiError:'',searchTagOnly:'',meta:{items:{},albums:[],searches:[],saved:[],people:{names:{},hidden:{}}},folders:[],treeOpen:false,treeFold:{},treeLarge:false,treeRoots:null,treeRootsSrc:null,treeShow:{},folderRoot:'',folderPath:'',albumId:'',favOnly:false,minRating:0,savedSearches:[],searchHistory:[],personShowHidden:false,importKind:'',importPath:''};
 
 let _albToastTimer = null;
 function albToast(msg){
@@ -3738,6 +3763,36 @@ function albCtlMark(id, mode){
 // v2.63：三组扫描控制各收敛为两个按钮。
 // 主按钮随状态在「开始 / 暂停 / 继续」之间切换；副按钮在运行中变为「停止」，
 // 空闲或暂停时显示「重新」。原有的 start/pause/resume/restart 消息保持不变。
+function albUpdateAiStatus(){
+  const A=window._alb;
+  const el=document.getElementById('albAiStatus');
+  if(!A || !el) return;
+  el.className='alb-ai-status';
+  const n=(A.aiIndexing?(A.aiDone||0):(A.aiCount||A.aiDone||0)).toLocaleString();
+  const total=(A.aiTotal||A.aiCount||0).toLocaleString();
+  if(A.aiError){
+    el.classList.add('warn');
+    el.textContent='索引异常：'+A.aiError+'（可点「重新」）';
+  } else if(A.aiPaused){
+    el.classList.add('warn');
+    el.textContent='索引已暂停 '+(A.aiTotal?n+' / '+total:'')+' · 点「继续」恢复';
+  } else if(A.aiIndexing){
+    el.textContent='三模型索引中 '+(A.aiTotal?n+' / '+total:'准备中')+' · 语义'+(A.aiOcr?' / 文字':' / 文字加载中')+(A.aiObj?' / 物体':' / 物体加载中');
+  } else if(A.aiPending){
+    el.textContent='已排程 · 空闲后自动建立三模型索引…';
+  } else if((A.aiDone||A.aiCount) && !A.aiReady){
+    el.classList.add('ok');
+    el.textContent='索引已建立 '+(A.aiCount||A.aiDone||0).toLocaleString()+' 张 · 正在启动搜索服务…';
+  } else if(A.aiReady){
+    el.classList.add('ok');
+    el.textContent='索引已建立 '+(A.aiCount||A.aiDone||0).toLocaleString()+' 张 · 语义 + 文字 + 物体';
+  } else if(A.scanRunning || A.scanTotal){
+    el.textContent='扫描完成后自动建立三模型索引…';
+  } else {
+    el.classList.add('warn');
+    el.textContent='尚未建立索引 · 点「开始」立即建立';
+  }
+}
 function albUpdateRunBtns(){
   const A=window._alb;
   if(!A) return;
@@ -3752,6 +3807,7 @@ function albUpdateRunBtns(){
   albCtlText('albAiMoreBtn', aiRunning ? '停止' : '重新');
   albCtlMark('albAiMainBtn', A.aiPaused ? 'warn' : (A.aiIndexing ? 'run' : (!A.aiReady ? 'idle' : '')));
   albCtlMark('albAiMoreBtn', '');
+  albUpdateAiStatus();
 
   const faceRunning=!!A.faceBusy && !A.facePaused;
   albCtlText('albFaceMainBtn', A.facePaused ? '继续' : (A.faceBusy ? '暂停' : '开始'));
@@ -4011,6 +4067,7 @@ function albEnsureAllLoaded(){
   if(A.scanTotal>0) return;
   if(A.items.length < (A.total||0)){
     A.fullLoading=true; A.autoPreload=true; A.autoTarget=A.total||0; A.vDirty=true;
+    A.lastFullRenderAt=0;
     A.pageLoading=true;
     post('albpage|'+A.items.length+'|2000');
   }

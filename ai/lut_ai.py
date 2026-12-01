@@ -4,8 +4,8 @@
 
 三个入口：
   reference : 当前图 + 参考图 -> 3 个强度的 3D LUT
-  auto      : 当前图 -> 场景识别 -> 3 个风格方向的 3D LUT
-  text      : 当前图 + 文字/随机 -> 3 个风格 LUT；可选本地 FLUX 生成调色目标
+  auto      : 当前图 -> 场景识别 -> 8 个风格方向的 3D LUT
+  text      : 当前图 + 文字描述 -> 3 个风格 LUT；可选本地 FLUX 生成调色目标
 
 核心不是“把照片像素直接当 LUT”，而是：
   1. 用场景/人脸/直方图做风格规划；
@@ -16,11 +16,11 @@
 输出标准 .cube，现有 C# LUT 引擎可直接套用。
 """
 import base64
+import hashlib
 import itertools
 import json
 import math
 import os
-import random
 import re
 import shutil
 import subprocess
@@ -252,22 +252,36 @@ STYLES = {
 }
 
 
-def suggest_styles(scene, st, tone):
+def suggest_styles(scene, st, tone, limit=8):
+    """按场景/影调排序全部配方，自动匹配默认给 8 个不同方向。"""
     if scene == "portrait":
-        pool = ["自然通透", "暖调胶片", "低饱和日系", "青橙电影"]
+        pool = ["自然通透", "暖调胶片", "低饱和日系", "青橙电影",
+                "冷调赛博", "高对比黑白", "冷调建筑", "暖食亮调"]
     elif scene == "landscape":
-        pool = ["自然通透", "青橙电影", "低饱和日系", "暖调胶片"]
+        pool = ["自然通透", "青橙电影", "低饱和日系", "暖调胶片",
+                "冷调赛博", "高对比黑白", "冷调建筑", "暖食亮调"]
     elif scene == "food":
-        pool = ["暖食亮调", "暖调胶片", "自然通透", "低饱和日系"]
+        pool = ["暖食亮调", "暖调胶片", "自然通透", "低饱和日系",
+                "青橙电影", "高对比黑白", "冷调建筑", "冷调赛博"]
     elif scene == "architecture":
-        pool = ["冷调建筑", "青橙电影", "高对比黑白", "自然通透"]
+        pool = ["冷调建筑", "青橙电影", "高对比黑白", "自然通透",
+                "低饱和日系", "暖调胶片", "冷调赛博", "暖食亮调"]
     else:
-        pool = ["自然通透", "暖调胶片", "青橙电影", "低饱和日系"]
+        pool = ["自然通透", "暖调胶片", "青橙电影", "低饱和日系",
+                "冷调赛博", "高对比黑白", "冷调建筑", "暖食亮调"]
     if tone == "low":
-        pool = ["青橙电影", "冷调赛博", "暖调胶片"] + [x for x in pool if x not in ("高对比黑白",)]
+        pool = ["青橙电影", "冷调赛博", "暖调胶片"] + pool
     elif tone == "high":
-        pool = ["自然通透", "低饱和日系", "暖调胶片", "青橙电影"]
-    return pool[:3]
+        pool = ["自然通透", "低饱和日系", "暖调胶片", "青橙电影"] + pool
+    # 保留场景优先级，同时用完全部 8 个配方，去重后最多返回 limit 个。
+    seen, out = set(), []
+    for name in pool:
+        if name in STYLES and name not in seen:
+            seen.add(name)
+            out.append(name)
+        if len(out) >= max(1, int(limit)):
+            break
+    return out
 
 
 PROMPT_RULES = [
@@ -278,6 +292,72 @@ PROMPT_RULES = [
     (("低饱和", "日系", "清新", "淡", "pastel"), ["低饱和日系", "自然通透", "暖调胶片"]),
     (("食", "暖食", "food"), ["暖食亮调", "暖调胶片", "自然通透"]),
 ]
+
+
+def prompt_matches_known(prompt):
+    p = (prompt or "").lower()
+    return any(any(k.lower() in p for k in keys) for keys, _ in PROMPT_RULES)
+
+
+def _prompt_has(p, *keys):
+    return any(k.lower() in p for k in keys)
+
+
+def style_from_prompt(prompt):
+    """把任意文字描述落到一组本地调色参数。
+
+    已知关键词走命名配方；非关键词（例如“高级灰色”）不再悄悄退回场景默认，
+    而是按描述生成一个可复现的自定义配方，避免看起来像随机结果。
+    """
+    p = (prompt or "").lower()
+    st = dict(STYLES["自然通透"])
+
+    if _prompt_has(p, "高级灰", "灰色", "灰调", "muted", "desatur"):
+        # “高级灰”不是轻微降饱和，而是明显收色、压对比、抬暗部；否则在原图
+        # 本身色彩很重时（例如紫色壁纸）看起来几乎没变化。
+        st.update(saturation=0.34, contrast=0.94, shadows=0.035, fade=0.050,
+                  warmth=0.0, tint=0.0, sh=(0.004, 0.004, 0.006), hi=(0.004, 0.004, 0.004))
+    if _prompt_has(p, "黑白", "mono", "b&w"):
+        st.update(saturation=0.0, contrast=1.18, fade=0.0)
+    if _prompt_has(p, "低饱和", "褪色", "desatur"):
+        st["saturation"] = min(st["saturation"], 0.72)
+    if _prompt_has(p, "高对比", "硬朗", "contrast"):
+        st["contrast"] = max(st["contrast"], 1.16)
+    if _prompt_has(p, "柔", "柔和", "soft"):
+        st.update(contrast=min(st["contrast"], 0.94), highlights=-0.026, saturation=min(st["saturation"], 0.94))
+    if _prompt_has(p, "暖", "橙", "金", "日落", "warm"):
+        st.update(warmth=st["warmth"] + 0.032, exposure=st["exposure"] * 1.008,
+                  sh=(0.022, 0.010, -0.012), hi=(0.030, 0.014, -0.018))
+    if _prompt_has(p, "冷", "蓝", "青", "cool"):
+        st.update(warmth=st["warmth"] - 0.030, sh=(-0.010, 0.004, 0.026), hi=(0.006, 0.014, 0.030))
+    if _prompt_has(p, "赛博", "霓虹", "neon", "cyber"):
+        st.update(warmth=st["warmth"] - 0.018, saturation=max(st["saturation"], 1.08),
+                  contrast=max(st["contrast"], 1.10), sh=(-0.012, 0.004, 0.034), hi=(0.014, 0.010, 0.040))
+    if _prompt_has(p, "亮", "清新", "通透", "airy", "bright"):
+        st.update(exposure=st["exposure"] * 1.035, shadows=max(st["shadows"], 0.032),
+                  contrast=min(st["contrast"], 0.98))
+    if _prompt_has(p, "暗", "低调", "moody", "dark"):
+        st.update(exposure=st["exposure"] * 0.965, contrast=max(st["contrast"], 1.10),
+                  shadows=min(st["shadows"], 0.006))
+    if _prompt_has(p, "胶片", "film", "vintage", "复古"):
+        st.update(fade=max(st["fade"], 0.05), saturation=min(st["saturation"], 0.95),
+                  warmth=st["warmth"] + 0.018)
+    if _prompt_has(p, "日系", "pastel", "淡"):
+        st.update(exposure=st["exposure"] * 1.025, contrast=min(st["contrast"], 0.94),
+                  saturation=min(st["saturation"], 0.82), shadows=max(st["shadows"], 0.038),
+                  fade=max(st["fade"], 0.055))
+    if _prompt_has(p, "电影", "cinematic"):
+        st.update(contrast=max(st["contrast"], 1.10), highlights=min(st["highlights"], -0.030),
+                  sh=(-0.008, 0.008, 0.020), hi=(0.026, 0.010, -0.022))
+
+    # 同一句话必须得到同一套参数；未知描述也保留一点可控差异，而不是随机跳。
+    h = hashlib.sha1((prompt or "").encode("utf-8")).hexdigest()
+    def jitter(pos):
+        return int(h[pos:pos + 4], 16) / 65535.0
+    st["warmth"] = float(st.get("warmth", 0.0)) + (jitter(0) - 0.5) * 0.010
+    st["tint"] = float(st.get("tint", 0.0)) + (jitter(4) - 0.5) * 0.008
+    st["contrast"] = float(st.get("contrast", 1.0)) * (1.0 + (jitter(8) - 0.5) * 0.035)
+    return st
 
 
 def styles_from_prompt(prompt, scene, st, tone):
@@ -311,6 +391,54 @@ def apply_style(rgb, p):
     if fade > 0:
         x = x * (1.0 - fade * 0.5) + fade * 0.035
     x = np.power(np.clip(x, 0, 1), float(p.get("gamma", 1.0)))
+    return clip01(x)
+
+
+def boost_style(style, strength=1.0):
+    """按用户风格强度放大/收敛配方，保留 1.0 为原始配方。
+
+    只放大配方相对中性的偏移，不改变配方方向；例如暖调胶片会得到更明显的
+    暖色、褪色和分离色调，而不是换一个风格。
+    """
+    s = max(0.5, min(1.8, float(strength or 1.0)))
+    q = dict(style)
+    q["exposure"] = max(0.88, min(1.16, 1.0 + (float(style.get("exposure", 1.0)) - 1.0) * s))
+    q["contrast"] = max(0.82, min(1.38, 1.0 + (float(style.get("contrast", 1.0)) - 1.0) * s))
+    q["saturation"] = max(0.0, min(1.45, 1.0 + (float(style.get("saturation", 1.0)) - 1.0) * s))
+    q["gamma"] = max(0.82, min(1.18, 1.0 + (float(style.get("gamma", 1.0)) - 1.0) * s))
+    q["warmth"] = max(-0.08, min(0.08, float(style.get("warmth", 0.0)) * s))
+    q["tint"] = max(-0.04, min(0.04, float(style.get("tint", 0.0)) * s))
+    q["shadows"] = max(-0.025, min(0.085, float(style.get("shadows", 0.0)) * s))
+    q["highlights"] = max(-0.095, min(0.03, float(style.get("highlights", 0.0)) * s))
+    q["fade"] = max(0.0, min(0.18, float(style.get("fade", 0.0)) * s))
+    for key in ("sh", "hi"):
+        v = np.array(style.get(key, (0.0, 0.0, 0.0)), np.float32) * s
+        q[key] = tuple(np.clip(v, -0.06, 0.06).tolist())
+    return q
+
+
+def artistic_grade(rgb, amount=0.0, preserve_bw=False):
+    """在已套用风格的目标图上加一层艺术调色：S 曲线、分离色调、轻褪色。
+
+    这是调色目标层，不是空间滤镜，因此仍然会进入 LUT 拟合，套用后保持一致。
+    """
+    a = max(0.0, min(1.0, float(amount or 0.0)))
+    if a <= 0.001:
+        return clip01(rgb)
+    x = rgb.astype(np.float32).copy()
+    # 柔和 S 曲线，增加层次但不直接硬压高光
+    smooth = x * x * (3.0 - 2.0 * x)
+    x = x * (1.0 - 0.30 * a) + smooth * (0.30 * a)
+    if not preserve_bw:
+        l = luma(x)[..., None]
+        # 冷暗部 / 暖高光；典型电影分离色调
+        shadow_tone = np.array([-0.012, 0.003, 0.030], np.float32) * a
+        high_tone = np.array([0.032, 0.013, -0.022], np.float32) * a
+        x = x + shadow_tone * np.power(1.0 - l, 2.0) + high_tone * np.power(l, 2.0)
+        l = luma(x)[..., None]
+        x = l + (x - l) * (1.0 + 0.12 * a)
+    # 轻微提黑 + 褪色，避免“数码味”过重
+    x = x * (1.0 - 0.035 * a) + 0.015 * a
     return clip01(x)
 
 
@@ -588,6 +716,18 @@ def run(cfg):
     mode = (cfg.get("mode") or "auto").strip().lower()
     if mode not in ("reference", "auto", "text"):
         mode = "auto"
+
+    def num(key, default):
+        try:
+            return float(cfg.get(key, default))
+        except Exception:
+            return float(default)
+
+    # 三个生成参数：风格强度放大配方，浓度控制最终 LUT 混合，艺术感加分离色调。
+    style_strength = max(0.5, min(1.8, num("style_strength", 1.0)))
+    density = max(0.0, min(1.0, num("density", 1.0)))
+    art = max(0.0, min(1.0, num("art", 0.0)))
+
     source_path = (cfg.get("source") or "").strip()
     src = load_rgb(source_path)
     if src is None:
@@ -600,6 +740,8 @@ def run(cfg):
     base = safe_name(cfg.get("base") or os.path.splitext(os.path.basename(source_path))[0], "AI")
     use_flux = bool(cfg.get("use_flux"))
     prompt = (cfg.get("prompt") or "").strip()
+    if mode == "text" and not prompt:
+        return {"ok": False, "error": "请先在「风格描述」里输入想要的色调。", "code": "prompt"}
     notes = []
     flux_path = None
     flux_dir = None
@@ -614,12 +756,18 @@ def run(cfg):
             notes.append(ferr + "；已回退到本地色彩目标。")
 
     candidates = []
+    custom_style = None
+    prompt_label = ""
+    plan_targets = None
     if mode == "reference":
         ref_path = (cfg.get("reference") or "").strip()
         ref = load_rgb(ref_path)
         if ref is None:
             return {"ok": False, "error": "请先选择一张参考图。", "code": "reference"}
-        target = palette_target(src, ref, 0.80, boxes)
+        # 风格强度越高，参考影调迁移越充分；1.0 仍保留原图结构。
+        ref_strength = max(0.55, min(1.0, 0.80 * max(0.80, style_strength)))
+        target = palette_target(src, ref, ref_strength, boxes)
+        target = artistic_grade(target, art)
         plans = [
             ("参考·自然", 0.72, "保留更多原图色彩，适合日常"),
             ("参考·标准", 0.90, "最接近参考图的整体色调"),
@@ -627,55 +775,75 @@ def run(cfg):
         ]
         base_target = target
     elif mode == "text":
-        if prompt:
+        if prompt_matches_known(prompt):
             names = styles_from_prompt(prompt, info["scene"], info["stats"], info["tone"])
         else:
-            # 文字留空 = 随机给 3 个真正不同的方向，而不是每次同一组。
-            pool = [k for k in STYLES.keys() if k != "高对比黑白"]
-            try:
-                random.seed(int(cfg.get("seed") or time.time_ns()))
-            except Exception:
-                random.seed(time.time_ns())
-            names = random.sample(pool, 3)
+            custom_style = boost_style(style_from_prompt(prompt), style_strength)
+            prompt_label = re.sub(r"\s+", " ", prompt).strip()[:10] or "文字"
+            names = []
         if flux_path:
             ref = load_rgb(flux_path)
-            base_target = palette_target(src, ref, 0.82, boxes) if ref is not None else apply_style(src, STYLES[names[0]])
+            base_target = palette_target(src, ref, 0.82, boxes) if ref is not None else apply_style(src, STYLES["自然通透"])
+            base_target = artistic_grade(base_target, art)
             plans = [
                 ("AI·忠实", 0.78, "按 AI 目标提取的色调，保留原图结构"),
                 ("AI·标准", 0.92, "色彩与影调更接近 AI 目标"),
                 ("AI·浓郁", 1.0, "风格最明显，适合做封面"),
             ]
+        elif custom_style is not None:
+            # 任意文字（例如“高级灰色”）走自定义配方，三档浓度都围绕这句话。
+            base_target = apply_style(src, custom_style)
+            base_target = artistic_grade(base_target, art, preserve_bw=(float(custom_style.get("saturation", 1.0)) < 0.05))
+            plans = [
+                (prompt_label + "·柔和", 0.62, "按文字描述生成的本地色彩目标，保留更多原图"),
+                (prompt_label + "·标准", 0.82, "按文字描述生成的本地色彩目标，平衡原图与风格"),
+                (prompt_label + "·浓郁", 1.0, "按文字描述生成的本地色彩目标，风格最强"),
+            ]
         else:
             base_target = None
             plans = []
-            for i, name in enumerate(names[:3]):
+            for name in names[:3]:
                 plans.append((name, 1.0, "按文字方向生成的本地色彩目标"))
     else:  # auto
-        names = info["suggestions"][:3]
+        names = info["suggestions"][:8]
         if flux_path:
             ref = load_rgb(flux_path)
             base_target = palette_target(src, ref, 0.80, boxes) if ref is not None else None
-            plans = [
-                ("AI·自然", 0.76, "AI 场景识别 + 本地 FLUX 目标"),
-                ("AI·标准", 0.90, "AI 场景识别 + 本地 FLUX 目标"),
-                ("AI·浓郁", 1.0, "AI 场景识别 + 本地 FLUX 目标"),
-            ]
+            if base_target is not None:
+                base_target = artistic_grade(base_target, art)
+            plans = [(name, 1.0, "AI 场景识别 + 本地 FLUX 目标 + " + name + " 方向") for name in names]
+            # FLUX 只给一个目标，再与 8 个本地方向混合，仍然给出 8 个可比较的候选。
+            if base_target is not None:
+                plan_targets = []
+                for name in names:
+                    st = boost_style(STYLES.get(name, STYLES["自然通透"]), style_strength)
+                    local = artistic_grade(apply_style(src, st), art,
+                                           preserve_bw=(float(st.get("saturation", 1.0)) < 0.05))
+                    plan_targets.append(clip01(base_target * 0.55 + local * 0.45))
         else:
             base_target = None
             plans = [(name, 1.0, "场景识别后自动选择的方向") for name in names]
 
-    for i, (name, strength, desc) in enumerate(plans[:3]):
-        if base_target is not None and mode in ("reference", "text") and use_flux:
-            target = base_target
+    param_tag = "S%03d_A%03d_D%03d" % (
+        int(round(style_strength * 100)), int(round(art * 100)), int(round(density * 100)))
+    for i, (name, strength, desc) in enumerate(plans[:8]):
+        if plan_targets is not None and i < len(plan_targets):
+            target = plan_targets[i]
         elif base_target is not None:
             target = base_target
         else:
-            # 自动/文字：每个方向生成自己的目标
+            # 自动/文字：每个方向先按用户强度放大配方，再加艺术调色。
             st = STYLES.get(name.split("·")[-1], STYLES["自然通透"])
-            target = apply_style(src, st)
-        table, fit_meta = fit_lut(src, target, strength=strength, seed=17 + i * 31)
-        metrics = quality_metrics(src, target, table, boxes)
-        cube_name = safe_name("%s_%s_%02d" % (base, name.replace("·", "_"), i + 1), "AI")
+            st = boost_style(st, style_strength)
+            target = artistic_grade(apply_style(src, st), art,
+                                    preserve_bw=(float(st.get("saturation", 1.0)) < 0.05))
+
+        out_strength = max(0.0, min(1.0, float(strength) * density))
+        table, fit_meta = fit_lut(src, target, strength=out_strength, seed=17 + i * 31)
+        # 质检对准用户最终想看到的效果（含浓度混合），避免低浓度被误判为拟合差。
+        target_eff = clip01(src * (1.0 - out_strength) + target * out_strength)
+        metrics = quality_metrics(src, target_eff, table, boxes)
+        cube_name = safe_name("%s_%s_%s_%02d" % (base, param_tag, name.replace("·", "_"), i + 1), "AI")
         cube_path = os.path.join(out_dir, cube_name + ".cube")
         n = 1
         while os.path.exists(cube_path):
@@ -687,16 +855,17 @@ def run(cfg):
             "name": name,
             "path": cube_path,
             "preview": preview,
-            "strength": strength,
+            "strength": round(out_strength, 3),
             "desc": desc,
             "fit": fit_meta,
             "quality": metrics,
             "target": "flux" if flux_path else ("reference" if mode == "reference" else "algorithm"),
         })
 
-    # 按综合分排序只用于显示顺序？保留用户选择的三个方向，不覆盖“浓郁/柔和”的顺序。
     if flux_dir:
         shutil.rmtree(flux_dir, ignore_errors=True)
+    notes.append("已应用风格强度 %d%%、滤镜浓度 %d%%、艺术感 %d%%。" % (
+        int(round(style_strength * 100)), int(round(density * 100)), int(round(art * 100))))
     return {
         "ok": True,
         "mode": mode,
@@ -709,6 +878,7 @@ def run(cfg):
         "source": source_path,
         "source_name": os.path.basename(source_path),
         "use_flux": bool(flux_path),
+        "params": {"style": round(style_strength, 3), "density": round(density, 3), "art": round(art, 3)},
         "notes": notes,
         "candidates": candidates,
         "elapsed": round(time.time() - t0, 2),
