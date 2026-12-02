@@ -478,6 +478,174 @@ ADAPTIVE_NAME_POOLS = {
 }
 
 
+# v2.77：用户可多选的色调生成方向。每组只改变配色/影调倾向，
+# 不改变候选数量；同一方向仍会按种子生成不同强度的变体。
+def _tone(family, exposure, contrast, saturation, warmth, tint,
+          shadows, highlights, gamma, fade, sh=None, hi=None):
+    return {
+        "family": family,
+        "ranges": {
+            "exposure": exposure,
+            "contrast": contrast,
+            "saturation": saturation,
+            "warmth": warmth,
+            "tint": tint,
+            "shadows": shadows,
+            "highlights": highlights,
+            "gamma": gamma,
+            "fade": fade,
+        },
+        "sh": sh,
+        "hi": hi,
+    }
+
+
+TONE_GROUPS = (
+    ("冷色系", ("冷色", "鲜冷色", "反差冷色", "青蓝", "青绿", "银调")),
+    ("暖色系", ("暖色", "反差暖色", "浓暖色", "鲜暖色", "亮暖色", "琥珀暖", "复古胶片")),
+    ("影调", ("高饱和", "高对比", "反差色", "单色", "低饱和", "柔和", "暗黑", "日系")),
+    ("风格", ("青橙", "霓虹", "粉彩", "赛博")),
+)
+
+TONE_DIRECTIONS = {
+    "冷色": _tone("cool", (0.97, 1.06), (0.98, 1.14), (0.82, 1.02), (-0.075, -0.035),
+                 (-0.010, 0.004), (0.02, 0.07), (-0.05, -0.01), (0.92, 1.02), (0.0, 0.035),
+                 sh=((-0.06, -0.03), (0.0, 0.02), (0.05, 0.09)),
+                 hi=((0.0, 0.03), (0.02, 0.04), (0.04, 0.07))),
+    "鲜冷色": _tone("cool", (1.01, 1.08), (1.05, 1.18), (1.16, 1.36), (-0.070, -0.040),
+                   (-0.008, 0.006), (0.01, 0.05), (-0.06, -0.02), (0.91, 0.98), (0.0, 0.02),
+                   sh=((-0.07, -0.04), (0.0, 0.02), (0.06, 0.10)),
+                   hi=((0.02, 0.04), (0.02, 0.04), (0.05, 0.08))),
+    "反差冷色": _tone("cool", (0.95, 1.01), (1.30, 1.45), (0.78, 0.98), (-0.080, -0.045),
+                     (-0.012, 0.002), (0.0, 0.03), (-0.10, -0.05), (0.86, 0.93), (0.0, 0.02),
+                     sh=((-0.07, -0.04), (0.0, 0.02), (0.07, 0.11)),
+                     hi=((0.02, 0.05), (0.02, 0.05), (0.07, 0.10))),
+    "青蓝": _tone("cool", (0.98, 1.04), (1.00, 1.14), (0.85, 1.05), (-0.060, -0.030),
+                 (-0.018, -0.005), (0.03, 0.08), (-0.04, 0.0), (0.92, 1.0), (0.02, 0.05),
+                 sh=((-0.07, -0.04), (0.02, 0.04), (0.09, 0.13)),
+                 hi=((0.02, 0.04), (0.03, 0.05), (0.05, 0.08))),
+    "青绿": _tone("cool", (0.98, 1.05), (1.02, 1.16), (0.88, 1.08), (-0.045, -0.015),
+                 (-0.012, 0.0), (0.03, 0.08), (-0.03, 0.01), (0.93, 1.02), (0.01, 0.04),
+                 sh=((-0.06, -0.03), (0.03, 0.06), (0.05, 0.08)),
+                 hi=((0.0, 0.03), (0.03, 0.05), (0.02, 0.05))),
+    "银调": _tone("bleach", (0.96, 1.03), (1.15, 1.30), (0.18, 0.28), (-0.050, -0.020),
+                 (-0.008, 0.004), (0.0, 0.04), (-0.06, -0.02), (0.90, 0.98), (0.0, 0.03),
+                 sh=((-0.02, -0.005), (0.0, 0.01), (0.015, 0.035)),
+                 hi=((0.02, 0.04), (0.02, 0.04), (0.02, 0.04))),
+    "暖色": _tone("warm_film", (0.99, 1.06), (1.00, 1.12), (0.92, 1.08), (0.04, 0.07),
+                 (0.0, 0.014), (0.04, 0.09), (-0.04, 0.0), (0.96, 1.04), (0.06, 0.12),
+                 sh=((0.03, 0.06), (0.015, 0.03), (-0.03, -0.01)),
+                 hi=((0.04, 0.07), (0.02, 0.04), (-0.03, -0.01))),
+    "反差暖色": _tone("amber", (0.95, 1.01), (1.30, 1.45), (0.95, 1.12), (0.07, 0.10),
+                     (0.005, 0.02), (0.02, 0.06), (-0.09, -0.04), (0.88, 0.95), (0.0, 0.03),
+                     sh=((0.04, 0.07), (0.02, 0.04), (-0.04, -0.01)),
+                     hi=((0.07, 0.10), (0.03, 0.05), (-0.05, -0.02))),
+    "浓暖色": _tone("amber", (0.94, 1.0), (1.18, 1.32), (1.16, 1.34), (0.08, 0.11),
+                   (0.008, 0.024), (0.06, 0.12), (-0.05, -0.01), (1.0, 1.08), (0.03, 0.07),
+                   sh=((0.05, 0.08), (0.02, 0.04), (-0.02, -0.005)),
+                   hi=((0.08, 0.11), (0.03, 0.05), (-0.03, -0.01))),
+    "鲜暖色": _tone("amber", (1.03, 1.10), (1.08, 1.20), (1.20, 1.38), (0.055, 0.085),
+                   (0.004, 0.018), (0.04, 0.09), (-0.04, 0.0), (0.96, 1.03), (0.01, 0.04),
+                   sh=((0.03, 0.06), (0.02, 0.04), (-0.02, 0.0)),
+                   hi=((0.06, 0.09), (0.03, 0.05), (-0.02, 0.0))),
+    "亮暖色": _tone("warm_film", (1.08, 1.15), (0.94, 1.05), (0.95, 1.10), (0.035, 0.06),
+                   (0.0, 0.012), (0.08, 0.13), (-0.02, 0.01), (1.03, 1.10), (0.05, 0.10),
+                   sh=((0.03, 0.06), (0.02, 0.04), (-0.02, 0.0)),
+                   hi=((0.04, 0.07), (0.03, 0.05), (-0.02, 0.0))),
+    "琥珀暖": _tone("amber", (0.96, 1.02), (1.10, 1.22), (1.00, 1.16), (0.09, 0.12),
+                   (0.01, 0.025), (0.05, 0.11), (-0.03, 0.01), (1.02, 1.10), (0.04, 0.08),
+                   sh=((0.05, 0.08), (0.02, 0.04), (-0.03, -0.01)),
+                   hi=((0.09, 0.12), (0.04, 0.06), (-0.04, -0.02))),
+    "复古胶片": _tone("warm_film", (0.98, 1.04), (0.98, 1.08), (0.82, 0.98), (0.03, 0.06),
+                     (0.0, 0.015), (0.06, 0.11), (-0.03, 0.0), (0.98, 1.06), (0.14, 0.20),
+                     sh=((0.03, 0.06), (0.02, 0.04), (-0.02, 0.0)),
+                     hi=((0.04, 0.07), (0.03, 0.05), (-0.02, 0.0))),
+    "高饱和": _tone("neon", (1.00, 1.06), (1.05, 1.16), (1.35, 1.50), (-0.015, 0.015),
+                   (-0.005, 0.005), (0.01, 0.05), (-0.04, 0.0), (0.92, 1.0), (0.0, 0.02),
+                   sh=((-0.015, 0.005), (0.0, 0.015), (0.01, 0.03)),
+                   hi=((0.01, 0.03), (0.01, 0.03), (0.0, 0.02))),
+    "高对比": _tone("bleach", (0.96, 1.02), (1.40, 1.50), (0.92, 1.10), (-0.01, 0.02),
+                   (-0.004, 0.004), (0.0, 0.02), (-0.10, -0.05), (0.84, 0.91), (0.0, 0.02),
+                   sh=((-0.02, 0.0), (0.0, 0.01), (0.01, 0.03)),
+                   hi=((0.01, 0.03), (0.01, 0.03), (0.01, 0.03))),
+    "反差色": _tone("split", (0.95, 1.01), (1.30, 1.45), (0.98, 1.16), (-0.01, 0.03),
+                   (-0.01, 0.01), (0.0, 0.03), (-0.08, -0.03), (0.88, 0.95), (0.0, 0.02),
+                   sh=((-0.07, -0.04), (0.01, 0.03), (0.08, 0.11)),
+                   hi=((0.07, 0.10), (0.01, 0.03), (-0.05, -0.02))),
+    "单色": _tone("bleach", (0.98, 1.04), (1.05, 1.22), (0.005, 0.020), (0.0, 0.0),
+                 (0.0, 0.0), (0.02, 0.06), (-0.05, -0.01), (0.95, 1.03), (0.0, 0.02),
+                 sh=((0.0, 0.0), (0.0, 0.0), (0.0, 0.0)),
+                 hi=((0.0, 0.0), (0.0, 0.0), (0.0, 0.0))),
+    "低饱和": _tone("pastel", (0.99, 1.05), (0.95, 1.06), (0.55, 0.72), (-0.01, 0.02),
+                   (-0.006, 0.006), (0.06, 0.11), (-0.02, 0.02), (1.02, 1.09), (0.08, 0.14),
+                   sh=((0.02, 0.05), (0.01, 0.03), (0.02, 0.05)),
+                   hi=((0.02, 0.05), (0.02, 0.04), (0.0, 0.03))),
+    "柔和": _tone("pastel", (1.02, 1.08), (0.82, 0.92), (0.80, 0.96), (0.0, 0.03),
+                 (-0.004, 0.008), (0.09, 0.14), (-0.01, 0.02), (1.05, 1.12), (0.10, 0.16),
+                 sh=((0.03, 0.06), (0.03, 0.05), (0.02, 0.05)),
+                 hi=((0.03, 0.06), (0.03, 0.05), (0.01, 0.04))),
+    "暗黑": _tone("bleach", (0.87, 0.93), (1.28, 1.42), (0.50, 0.68), (-0.02, 0.01),
+                 (-0.005, 0.005), (-0.005, 0.015), (-0.09, -0.04), (0.82, 0.90), (0.0, 0.02),
+                 sh=((-0.03, -0.01), (0.0, 0.01), (0.02, 0.04)),
+                 hi=((0.0, 0.02), (0.0, 0.02), (0.01, 0.03))),
+    "日系": _tone("pastel", (1.06, 1.12), (0.88, 0.98), (0.85, 1.0), (-0.01, 0.02),
+                 (-0.008, 0.004), (0.09, 0.14), (-0.02, 0.01), (1.04, 1.10), (0.08, 0.14),
+                 sh=((0.02, 0.04), (0.03, 0.05), (0.03, 0.05)),
+                 hi=((0.03, 0.05), (0.03, 0.05), (0.02, 0.04))),
+    "青橙": _tone("teal_orange", (0.98, 1.04), (1.20, 1.34), (1.00, 1.16), (0.0, 0.03),
+                 (-0.006, 0.006), (0.0, 0.04), (-0.06, -0.02), (0.88, 0.96), (0.0, 0.03),
+                 sh=((-0.07, -0.04), (0.02, 0.04), (0.07, 0.10)),
+                 hi=((0.07, 0.10), (0.02, 0.04), (-0.04, -0.01))),
+    "霓虹": _tone("neon", (0.97, 1.03), (1.14, 1.28), (1.28, 1.45), (-0.05, -0.02),
+                 (-0.02, 0.0), (0.0, 0.04), (-0.08, -0.04), (0.86, 0.94), (0.0, 0.02),
+                 sh=((-0.05, -0.02), (0.0, 0.02), (0.08, 0.12)),
+                 hi=((0.06, 0.10), (0.0, 0.03), (0.06, 0.10))),
+    "粉彩": _tone("pastel", (1.04, 1.10), (0.88, 0.98), (0.62, 0.80), (-0.01, 0.02),
+                 (0.015, 0.03), (0.10, 0.15), (-0.02, 0.01), (1.05, 1.12), (0.10, 0.16),
+                 sh=((0.03, 0.06), (0.01, 0.03), (0.03, 0.06)),
+                 hi=((0.04, 0.07), (0.02, 0.04), (0.02, 0.05))),
+    "赛博": _tone("neon", (0.96, 1.02), (1.25, 1.40), (1.25, 1.42), (-0.07, -0.03),
+                 (-0.025, -0.005), (0.0, 0.03), (-0.09, -0.05), (0.84, 0.92), (0.0, 0.02),
+                 sh=((-0.06, -0.03), (0.0, 0.02), (0.09, 0.13)),
+                 hi=((0.02, 0.05), (0.02, 0.05), (0.08, 0.12))),
+}
+
+
+def _tone_style(tone, base, rng, scene):
+    spec = TONE_DIRECTIONS[tone]
+    style = _adaptive_family_style(spec["family"], base, rng, scene)
+    for key, rng_pair in spec["ranges"].items():
+        style[key] = rng.uniform(float(rng_pair[0]), float(rng_pair[1]))
+    for key in ("sh", "hi"):
+        if spec.get(key):
+            style[key] = tuple(round(rng.uniform(float(lo), float(hi)), 5)
+                               for lo, hi in spec[key])
+    portrait = scene == "portrait"
+    style["exposure"] = _clampf(style["exposure"], 0.84, 1.18)
+    style["contrast"] = _clampf(style["contrast"], 0.70, 1.52)
+    style["saturation"] = _clampf(style["saturation"], 0.01, 1.20 if portrait else 1.52)
+    style["warmth"] = _clampf(style["warmth"], -0.12, 0.12)
+    style["tint"] = _clampf(style["tint"], -0.05, 0.05)
+    style["shadows"] = _clampf(style["shadows"], -0.01, 0.17)
+    style["highlights"] = _clampf(style["highlights"], -0.16, 0.04)
+    style["gamma"] = _clampf(style["gamma"], 0.80, 1.22)
+    style["fade"] = _clampf(style["fade"], 0.0, 0.23)
+    return style
+
+
+def _normalize_tone_dirs(raw):
+    if isinstance(raw, str):
+        raw = [raw]
+    if not isinstance(raw, (list, tuple)):
+        return []
+    out = []
+    for item in raw:
+        name = str(item or "").strip()
+        if name in TONE_DIRECTIONS and name not in out:
+            out.append(name)
+    return out
+
+
 def _adaptive_base_style(st, scene):
     """按当前图得到一个轻校正起点，不把本来鲜艳的图先洗灰。"""
     median = float(st.get("median", 0.5))
@@ -667,7 +835,7 @@ def _style_is_cool(style):
     return float(style.get("saturation", 1.0)) < 0.55 and float(style.get("warmth", 0.0)) <= 0.0
 
 
-def _adaptive_name(style, st, rng, used, avoid=None, family=None):
+def _adaptive_name(style, st, rng, used, avoid=None, family=None, relax_texture=False):
     avoid = avoid or set()
     used_textures = {str(n).split("·")[-1] for n in used if "·" in str(n)}
     moods, colors, textures = ADAPTIVE_NAME_POOLS.get(
@@ -688,7 +856,7 @@ def _adaptive_name(style, st, rng, used, avoid=None, family=None):
         if len(head) >= 4 and head[:2] == head[2:4]:
             continue
         texture = name.split("·")[-1]
-        if texture in used_textures:
+        if texture in used_textures and not relax_texture:
             continue
         if name not in STYLES and name not in used and name not in avoid:
             return name
@@ -765,6 +933,63 @@ def adaptive_style_plan(info, seed=0, count=8, avoid_names=None):
             "style": style,
             "desc": _adaptive_desc(style, family),
             "look": family,
+        })
+    return out
+
+
+def tone_style_plan(info, tones, seed=0, count=8, avoid_names=None):
+    """按用户选中的色调方向生成候选；未选时保持 v2.76 的原自动逻辑。"""
+    tones = _normalize_tone_dirs(tones)
+    if not tones:
+        return adaptive_style_plan(info, seed=seed, count=count, avoid_names=avoid_names)
+
+    st = info.get("stats") or {}
+    scene = info.get("scene") or "generic"
+    base = _adaptive_base_style(st, scene)
+    rng = random.Random(int(seed) & 0x7FFFFFFF if seed else int(time.time_ns() & 0x7FFFFFFF))
+    avoid = set(str(x) for x in (avoid_names or []) if x)
+
+    # 方向先打乱再轮流分配：选得少时每个方向都有候选，选得多时只取其中 8 个。
+    order = list(tones)
+    rng.shuffle(order)
+    if len(order) >= count:
+        assigned = rng.sample(order, count)
+    else:
+        assigned = []
+        while len(assigned) < count:
+            for tone in order:
+                if len(assigned) >= count:
+                    break
+                assigned.append(tone)
+        rng.shuffle(assigned)
+
+    chosen = []
+    for tone in assigned:
+        best = None
+        for _ in range(80):
+            style = _tone_style(tone, base, rng, scene)
+            sig = _adaptive_signature(style)
+            if all(_adaptive_distance(sig, _adaptive_signature(x[0])) > 0.012
+                   for x in chosen):
+                best = style
+                break
+            if best is None:
+                best = style
+        chosen.append((best, tone))
+
+    used = set()
+    out = []
+    for style, tone in chosen[:count]:
+        family = TONE_DIRECTIONS[tone]["family"]
+        name = _adaptive_name(style, st, rng, used, avoid, family,
+                              relax_texture=True)
+        used.add(name)
+        out.append({
+            "name": name,
+            "style": style,
+            "desc": "%s · %s" % (tone, _adaptive_desc(style, family)),
+            "look": family,
+            "tone": tone,
         })
     return out
 
@@ -1227,6 +1452,9 @@ def run(cfg):
     avoid_names = cfg.get("avoid_names") or []
     if not isinstance(avoid_names, list):
         avoid_names = []
+    # v2.77：色调方向只对「自动匹配 + 每图生成」生效；固定配方/参考图/文字模式忽略。
+    tone_sel = _normalize_tone_dirs(cfg.get("tone_dirs"))
+    tone_active = bool(tone_sel) and adaptive
 
     def num(key, default):
         try:
@@ -1327,7 +1555,13 @@ def run(cfg):
         auto_art = min(1.0, art + 0.20)
         if adaptive:
             # v2.75：不查固定配方表；8 个美术方向各自采样强度与色相。
-            adaptive_plans = adaptive_style_plan(info, seed=seed, count=8, avoid_names=avoid_names)
+            # v2.77：如果选了色调方向，则在这 8 个候选槽位内按所选方向定向生成。
+            if tone_active:
+                adaptive_plans = tone_style_plan(info, tone_sel, seed=seed, count=8,
+                                                 avoid_names=avoid_names)
+            else:
+                adaptive_plans = adaptive_style_plan(info, seed=seed, count=8,
+                                                     avoid_names=avoid_names)
             plans = [(p["name"], 1.0, p["desc"]) for p in adaptive_plans]
             if flux_path:
                 ref = load_rgb(flux_path)
@@ -1464,6 +1698,8 @@ def run(cfg):
             "quality": metrics,
             "target": "flux" if flux_path else ("reference" if mode == "reference" else ("adaptive" if adaptive else "algorithm")),
         }
+        if adaptive_plans is not None and i < len(adaptive_plans):
+            candidate["tone"] = adaptive_plans[i].get("tone")
         if use_double:
             candidate["double"] = True
             candidate["layers"] = [
@@ -1478,6 +1714,11 @@ def run(cfg):
         notes.append("本次按当前图重新生成 8 个独有风格，不复用固定配方；自动匹配已额外加入艺术增强。")
     elif mode == "auto":
         notes.append("本次沿用固定 8 个风格配方，结果稳定可复现。")
+    if tone_active:
+        notes.append("色调方向：%s；8 个候选只在所选方向内生成，方向多时按种子取其中 8 个。" %
+                     " / ".join(tone_sel))
+    elif tone_sel and mode == "auto" and not adaptive:
+        notes.append("当前为固定配方模式，色调方向不参与；关闭「固定 8 个风格配方」后按所选方向生成。")
     double_active = bool(double_lut and any(c.get("double") for c in candidates))
     if double_active:
         notes.append("双层 LUT：每个候选由第一层主调与第二层互补风格串联而成；第二层按约 38%–55% 浓度叠加，最终合成为一张 .cube。")
@@ -1489,6 +1730,8 @@ def run(cfg):
         "mode": mode,
         "style_mode": "adaptive" if adaptive else "fixed",
         "adaptive": bool(adaptive),
+        "tone_mode": "selected" if tone_active else ("auto" if adaptive else "fixed"),
+        "tone_dirs": tone_sel if tone_active else [],
         "double_lut": double_active,
         "seed": seed,
         "scene": info["scene"],
