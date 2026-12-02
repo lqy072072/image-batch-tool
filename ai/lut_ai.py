@@ -658,6 +658,15 @@ def _adaptive_distance(a, b):
     return math.sqrt(sum((((x - y) * w) ** 2) for x, y, w in zip(a, b, weights)))
 
 
+def _style_is_cool(style):
+    """粗略判断一个配方是否偏冷；用于人像双层时避免冷调叠冷调。"""
+    if style.get("look") in ("cool", "neon", "bleach"):
+        return True
+    if float(style.get("warmth", 0.0)) < -0.018:
+        return True
+    return float(style.get("saturation", 1.0)) < 0.55 and float(style.get("warmth", 0.0)) <= 0.0
+
+
 def _adaptive_name(style, st, rng, used, avoid=None, family=None):
     avoid = avoid or set()
     used_textures = {str(n).split("·")[-1] for n in used if "·" in str(n)}
@@ -760,13 +769,117 @@ def adaptive_style_plan(info, seed=0, count=8, avoid_names=None):
     return out
 
 
-def protect_adaptive_target(src, target, boxes=None):
+def _double_second_plans(plans, seed=0, portrait=False):
+    """为每个自适应主调挑一个不同方向的第二层，避免两层同方向。
+
+    优先从与主调差异最大的 3 个方向里随机取一个，让双层结果既有互补，
+    又不会每次生成都固定同一对组合。
+    """
+    rng = random.Random((int(seed) if seed else int(time.time_ns())) & 0x7FFFFFFF)
+    out = []
+    used_seconds = set()
+    for i, primary in enumerate(plans):
+        psig = _adaptive_signature(primary["style"])
+        ranked = []
+        for j, other in enumerate(plans):
+            if i == j or other.get("name") == primary.get("name"):
+                continue
+            if other.get("name") in used_seconds:
+                continue
+            if primary.get("look") and other.get("look") == primary.get("look"):
+                continue
+            d = _adaptive_distance(psig, _adaptive_signature(other["style"]))
+            ranked.append((d, j, other))
+        if not ranked:
+            ranked = [(0.0, j, q) for j, q in enumerate(plans)
+                      if j != i and q.get("name") != primary.get("name") and q.get("name") not in used_seconds]
+        if not ranked:
+            ranked = [(0.0, j, q) for j, q in enumerate(plans) if j != i and q.get("name") != primary.get("name")]
+        ranked.sort(key=lambda x: x[0], reverse=True)
+        # 人像 + 冷调主调时，优先用暖调/中性第二层，避免两层叠加把皮肤染蓝。
+        if portrait and _style_is_cool(primary.get("style", {})):
+            warm = [x for x in ranked if not _style_is_cool(x[2].get("style", {}))]
+            if warm:
+                ranked = warm
+        top = ranked[:min(3, len(ranked))]
+        _, _, second = rng.choice(top)
+        used_seconds.add(second["name"])
+        alpha = round(0.38 + rng.random() * 0.16, 2)
+        out.append({
+            "name": second["name"],
+            "style": second["style"],
+            "desc": second.get("desc", ""),
+            "alpha": alpha,
+        })
+    return out
+
+
+def _fixed_second_plans(names, portrait=False):
+    """固定配方模式的第二层：按配方距离确定性配对，便于复现。"""
+    out = []
+    all_names = list(STYLES.keys())
+    used_seconds = set()
+    for name in names:
+        primary = STYLES.get(name, STYLES["自然通透"])
+        psig = _adaptive_signature(primary)
+        ranked = []
+        for other in all_names:
+            if other == name or other in used_seconds:
+                continue
+            d = _adaptive_distance(psig, _adaptive_signature(STYLES[other]))
+            ranked.append((d, other))
+        if not ranked:
+            ranked = [(0.0, other) for other in all_names if other != name and other not in used_seconds]
+        ranked.sort(key=lambda x: x[0], reverse=True)
+        # 固定模式下同样保护人像：冷调主调优先配非冷第二层。
+        if portrait and _style_is_cool(primary):
+            warm = [x for x in ranked if not _style_is_cool(STYLES[x[1]])]
+            if warm:
+                ranked = warm
+        second = ranked[0][1] if ranked else "自然通透"
+        used_seconds.add(second)
+        out.append({
+            "name": second,
+            "style": STYLES[second],
+            "desc": "固定配方第二层",
+            # 固定模式用稳定浓度，避免同一次设置每次结果漂移。
+            "alpha": 0.42,
+        })
+    return out
+
+
+def portrait_shadow_mask(rgb):
+    """冷色阴影脸的补充遮罩：蓝通道高于绿/红、亮度中等的区域。
+
+    部分人像的肤色在阴影里偏蓝紫，YCbCr 会把它判成非肤色。仅用于双层人像保护，
+    不影响单层结果；正脸、侧脸和脖子阴影都能覆盖，暖色天空/花丛不会被误选。
+    """
+    r = rgb[..., 0]
+    g = rgb[..., 1]
+    b = rgb[..., 2]
+    y = luma(rgb)
+    m = ((b > g + 0.015) & (b > r + 0.010) & (y > 0.10) & (y < 0.86)).astype(np.float32)
+    m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8))
+    m = cv2.GaussianBlur(m, (0, 0), max(1.0, min(rgb.shape[:2]) * 0.012))
+    return np.clip(m, 0, 1)
+
+
+def protect_adaptive_target(src, target, boxes=None, skin_keep=0.28,
+                            extra_mask=None, extra_pull=0.0):
     """强风格下保住肤色、高光和暗部，避免脏脸/死黑/死白。"""
     skin = skin_mask(src, boxes)
     if float(skin.mean()) > 0.002:
-        # 只让肤色吃到 28% 的目标色，保留更多原始肤色。
-        keep = 0.28 + 0.72 * (1.0 - skin[:, :, None])
+        # 默认只让肤色吃到 28% 的目标色；双层第二层可传更低值进一步保护。
+        keep_skin = max(0.0, min(1.0, float(skin_keep)))
+        keep = keep_skin + (1.0 - keep_skin) * (1.0 - skin[:, :, None])
         target = src * (1.0 - keep) + target * keep
+    if extra_mask is not None and float(extra_pull) > 0.0:
+        # 冷色阴影脸回拉到中性肤色，而不是原图里的蓝紫阴影。
+        l = luma(src)[..., None]
+        neutral = np.concatenate([l * 1.03, l * 0.995, l * 0.95], axis=2)
+        pull = np.clip(extra_mask, 0, 1)[..., None] * max(0.0, min(1.0, float(extra_pull)))
+        target = target * (1.0 - pull) + neutral * pull
     l = luma(src)[..., None]
     protect = np.clip((l - 0.90) / 0.10, 0, 1) + np.clip((0.08 - l) / 0.08, 0, 1)
     target = target * (1.0 - protect * 0.32) + src * (protect * 0.32)
@@ -952,6 +1065,36 @@ def apply_lut(rgb, table):
     return np.clip(out.reshape(h, w, 3), 0, 1).astype(np.float32)
 
 
+def _identity_lut(size):
+    ax = np.linspace(0, 1, size, dtype=np.float32)
+    bb, gg, rr = np.meshgrid(ax, ax, ax, indexing="ij")
+    return np.stack([rr, gg, bb], axis=-1).astype(np.float32)
+
+
+def blend_lut(table, strength):
+    """把一张 LUT 按 strength 与恒等 LUT 混合；strength=1 为原表。"""
+    s = max(0.0, min(1.0, float(strength)))
+    if s >= 0.999:
+        return np.clip(table.astype(np.float32), 0, 1)
+    ident = _identity_lut(table.shape[0])
+    return np.clip(ident * (1.0 - s) + table.astype(np.float32) * s, 0, 1).astype(np.float32)
+
+
+def compose_luts(first, second):
+    """把两张 3D LUT 串联合成一张：先 first，再 second。
+
+    这是双层 LUT 的核心：先把 first 的输出作为 second 的输入，
+    在 33³ 网格上重采样成一张新的 .cube，现有 C# LUT 引擎无需改动即可套用。
+    """
+    if first.shape != second.shape:
+        raise ValueError("compose_luts size mismatch")
+    size = first.shape[0]
+    grid = _identity_lut(size).reshape(-1, 1, 3)
+    mid = apply_lut(grid, first).reshape(-1, 1, 3)
+    out = apply_lut(mid, second).reshape(size, size, size, 3)
+    return np.clip(out, 0, 1).astype(np.float32)
+
+
 def preview_data_url(rgb, table, max_side=900, quality=86):
     h, w = rgb.shape[:2]
     scale = min(1.0, max_side / float(max(h, w)))
@@ -1107,6 +1250,8 @@ def run(cfg):
     os.makedirs(out_dir, exist_ok=True)
     base = safe_name(cfg.get("base") or os.path.splitext(os.path.basename(source_path))[0], "AI")
     use_flux = bool(cfg.get("use_flux"))
+    # 双层 LUT 只作用于自动匹配；参考图和文字模式保持原有单层语义。
+    double_lut = bool(cfg.get("double_lut")) and mode == "auto"
     prompt = (cfg.get("prompt") or "").strip()
     if mode == "text" and not prompt:
         return {"ok": False, "error": "请先在「风格描述」里输入想要的色调。", "code": "prompt"}
@@ -1128,6 +1273,9 @@ def run(cfg):
     prompt_label = ""
     plan_targets = None
     adaptive_plans = None
+    double_plans = None
+    portrait_guard = False
+    portrait_extra = None
     if mode == "reference":
         ref_path = (cfg.get("reference") or "").strip()
         ref = load_rgb(ref_path)
@@ -1215,6 +1363,22 @@ def run(cfg):
                 base_target = None
                 plans = [(name, 1.0, "场景识别后自动选择的方向") for name in names]
 
+    if double_lut and mode == "auto":
+        portrait_guard = bool(info.get("scene") == "portrait" or info.get("faces", 0) > 0)
+        if not portrait_guard:
+            try:
+                portrait_guard = float(skin_mask(src, boxes).mean()) > 0.006
+            except Exception:
+                portrait_guard = False
+        if adaptive_plans:
+            double_plans = _double_second_plans(adaptive_plans, seed=seed, portrait=portrait_guard)
+        elif plans:
+            double_plans = _fixed_second_plans([p[0] for p in plans], portrait=portrait_guard)
+        if not double_plans:
+            double_lut = False
+        if portrait_guard:
+            portrait_extra = portrait_shadow_mask(src)
+
     param_tag = "S%03d_A%03d_D%03d" % (
         int(round(style_strength * 100)), int(round(art * 100)), int(round(density * 100)))
     if adaptive:
@@ -1237,20 +1401,60 @@ def run(cfg):
             target = artistic_grade(apply_style(src, st), art,
                                     preserve_bw=(float(st.get("saturation", 1.0)) < 0.05))
 
-        out_strength = max(0.0, min(1.0, float(strength) * density))
-        table, fit_meta = fit_lut(src, target, strength=out_strength, seed=17 + i * 31)
-        # 质检对准用户最终想看到的效果（含浓度混合），避免低浓度被误判为拟合差。
-        target_eff = clip01(src * (1.0 - out_strength) + target * out_strength)
-        metrics = quality_metrics(src, target_eff, table, boxes)
-        cube_name = safe_name("%s_%s_%s_%02d" % (base, param_tag, name.replace("·", "_"), i + 1), "AI")
+        use_double = bool(double_lut and double_plans and i < len(double_plans))
+        if use_double:
+            second = double_plans[i]
+            second_name = second.get("name") or ""
+            if not second_name or second_name == name:
+                use_double = False
+
+        if use_double:
+            # 双层会叠加两次调色，人像皮肤比单层更容易偏蓝；主调也再收一次肤色。
+            if portrait_guard:
+                target = protect_adaptive_target(src, target, boxes, skin_keep=0.12,
+                                                 extra_mask=portrait_extra, extra_pull=0.55)
+            second_style = boost_style(second["style"], style_strength)
+            # 第二层从主调目标继续调色，再做肤色/高光保护；两层是串联关系。
+            second_art = min(1.0, art * 0.60 + (0.10 if adaptive else 0.0))
+            second_target = artistic_grade(apply_style(target, second_style), second_art,
+                                           preserve_bw=(float(second_style.get("saturation", 1.0)) < 0.05))
+            second_target = protect_adaptive_target(src, second_target, boxes, skin_keep=0.16,
+                                                   extra_mask=portrait_extra, extra_pull=0.35)
+            alpha = max(0.25, min(0.65, float(second.get("alpha", 0.42))))
+            table_a, fit_a = fit_lut(src, target, strength=1.0, seed=17 + i * 31)
+            table_b, fit_b = fit_lut(target, second_target, strength=1.0, seed=1009 + i * 37)
+            table_b_eff = blend_lut(table_b, alpha)
+            table = blend_lut(compose_luts(table_a, table_b_eff), density)
+            target_double = apply_lut(target, table_b_eff)
+            out_strength = density
+            target_eff = clip01(src * (1.0 - out_strength) + target_double * out_strength)
+            metrics = quality_metrics(src, target_eff, table, boxes)
+            fit_meta = {
+                "mode": "double",
+                "primary": fit_a,
+                "secondary": fit_b,
+                "layer_strength": round(alpha, 2),
+            }
+            title = name + " + " + second_name
+            desc = "双层叠加 · %s × %s（第二层 %d%%）" % (name, second_name, int(round(alpha * 100)))
+        else:
+            out_strength = max(0.0, min(1.0, float(strength) * density))
+            table, fit_meta = fit_lut(src, target, strength=out_strength, seed=17 + i * 31)
+            # 质检对准用户最终想看到的效果（含浓度混合），避免低浓度被误判为拟合差。
+            target_eff = clip01(src * (1.0 - out_strength) + target * out_strength)
+            metrics = quality_metrics(src, target_eff, table, boxes)
+            title = name
+
+        cube_name = safe_name("%s_%s_%s%s_%02d" % (
+            base, param_tag, name.replace("·", "_"), "_2L" if use_double else "", i + 1), "AI")
         cube_path = os.path.join(out_dir, cube_name + ".cube")
         n = 1
         while os.path.exists(cube_path):
             cube_path = os.path.join(out_dir, "%s_%d.cube" % (cube_name, n))
             n += 1
-        save_cube(cube_path, table, name)
+        save_cube(cube_path, table, title)
         preview = preview_data_url(src, table)
-        candidates.append({
+        candidate = {
             "name": name,
             "path": cube_path,
             "preview": preview,
@@ -1259,7 +1463,14 @@ def run(cfg):
             "fit": fit_meta,
             "quality": metrics,
             "target": "flux" if flux_path else ("reference" if mode == "reference" else ("adaptive" if adaptive else "algorithm")),
-        })
+        }
+        if use_double:
+            candidate["double"] = True
+            candidate["layers"] = [
+                {"name": name, "role": "主调", "strength": 1.0, "desc": desc},
+                {"name": second_name, "role": "叠加", "strength": round(alpha, 2), "desc": second.get("desc", "")},
+            ]
+        candidates.append(candidate)
 
     if flux_dir:
         shutil.rmtree(flux_dir, ignore_errors=True)
@@ -1267,6 +1478,9 @@ def run(cfg):
         notes.append("本次按当前图重新生成 8 个独有风格，不复用固定配方；自动匹配已额外加入艺术增强。")
     elif mode == "auto":
         notes.append("本次沿用固定 8 个风格配方，结果稳定可复现。")
+    double_active = bool(double_lut and any(c.get("double") for c in candidates))
+    if double_active:
+        notes.append("双层 LUT：每个候选由第一层主调与第二层互补风格串联而成；第二层按约 38%–55% 浓度叠加，最终合成为一张 .cube。")
     notes.append("已应用风格强度 %d%%、滤镜浓度 %d%%、艺术感 %d%%%s。" % (
         int(round(style_strength * 100)), int(round(density * 100)), int(round(art * 100)),
         "（自动匹配另加 20% 艺术增强）" if adaptive else ""))
@@ -1275,6 +1489,7 @@ def run(cfg):
         "mode": mode,
         "style_mode": "adaptive" if adaptive else "fixed",
         "adaptive": bool(adaptive),
+        "double_lut": double_active,
         "seed": seed,
         "scene": info["scene"],
         "scene_scores": info["scene_scores"],
