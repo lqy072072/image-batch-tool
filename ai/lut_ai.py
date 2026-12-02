@@ -149,6 +149,43 @@ def scene_scores(rgb):
 
 
 _FACE_DET = None
+_FACE_MODEL_ASCII = None
+
+
+def _ascii_face_model():
+    """OpenCV 在 Windows 上不能直接读取含中文的 ONNX 路径。
+
+    安装目录通常是「图片批量处理工具」，因此把人脸模型复制到一个纯 ASCII
+    路径再加载；只复制一次，源模型更新时按文件大小重新同步。
+    """
+    global _FACE_MODEL_ASCII
+    if _FACE_MODEL_ASCII:
+        return _FACE_MODEL_ASCII
+    src = os.path.abspath(FACE_MODEL)
+    if src.isascii():
+        _FACE_MODEL_ASCII = src
+        return src
+    candidates = []
+    program_data = os.environ.get("ProgramData") or r"C:\ProgramData"
+    candidates.append(os.path.join(program_data, "IBT", "face_detection_yunet.onnx"))
+    public_dir = os.environ.get("PUBLIC") or r"C:\Users\Public"
+    candidates.append(os.path.join(public_dir, "IBT", "face_detection_yunet.onnx"))
+    candidates.append(os.path.join(tempfile.gettempdir(), "ibt_face_detection_yunet.onnx"))
+    for dst in candidates:
+        if not dst.isascii():
+            continue
+        try:
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            if (not os.path.isfile(dst)) or os.path.getsize(dst) != os.path.getsize(src):
+                shutil.copyfile(src, dst)
+            if os.path.isfile(dst) and os.path.getsize(dst) == os.path.getsize(src):
+                _FACE_MODEL_ASCII = dst
+                return dst
+        except Exception:
+            continue
+    # 全部失败时仍回退原路径：至少保留旧行为，不阻塞生成。
+    _FACE_MODEL_ASCII = src
+    return src
 
 
 def face_boxes(rgb):
@@ -163,7 +200,7 @@ def face_boxes(rgb):
         if scale < 1.0:
             bgr = cv2.resize(bgr, (sw, sh), interpolation=cv2.INTER_AREA)
         if _FACE_DET is None:
-            _FACE_DET = cv2.FaceDetectorYN_create(FACE_MODEL, "", (sw, sh), 0.6, 0.3, 5000)
+            _FACE_DET = cv2.FaceDetectorYN_create(_ascii_face_model(), "", (sw, sh), 0.6, 0.3, 5000)
         else:
             _FACE_DET.setInputSize((sw, sh))
         _, faces = _FACE_DET.detect(bgr)
@@ -196,7 +233,7 @@ def skin_mask(rgb, boxes=None, feather=0.008):
             y1 = min(h, int((y + fh * 1.10) * h))
             face[y0:y1, x0:x1] = 1.0
         face = cv2.GaussianBlur(face, (0, 0), max(1.0, min(rgb.shape[:2]) * 0.018))
-        m = np.maximum(m * 0.65, face * 0.85)
+        m = np.maximum(m * 0.65, face)
     return np.clip(m, 0, 1)
 
 
@@ -395,26 +432,55 @@ def apply_style(rgb, p):
     return clip01(x)
 
 
-def boost_style(style, strength=1.0):
+def boost_style(style, strength=1.0, extended=False):
     """按用户风格强度放大/收敛配方，保留 1.0 为原始配方。
 
     只放大配方相对中性的偏移，不改变配方方向；例如暖调胶片会得到更明显的
     暖色、褪色和分离色调，而不是换一个风格。
+
+    extended=True 仅用于 v2.78 的定向色调：允许更大的色温、饱和、对比和
+    分离色调幅度；普通自适应/固定/参考/文字模式仍使用原来的保守上限。
     """
     s = max(0.5, min(1.8, float(strength or 1.0)))
+    if extended:
+        lim = {
+            "exposure": (0.82, 1.20),
+            "contrast": (0.70, 1.74),
+            "saturation": (0.0, 1.85),
+            "gamma": (0.78, 1.24),
+            "warmth": (-0.17, 0.17),
+            "tint": (-0.07, 0.07),
+            "shadows": (-0.03, 0.22),
+            "highlights": (-0.20, 0.04),
+            "fade": (0.0, 0.26),
+            "sep": 0.18,
+        }
+    else:
+        lim = {
+            "exposure": (0.86, 1.18),
+            "contrast": (0.78, 1.44),
+            "saturation": (0.0, 1.52),
+            "gamma": (0.80, 1.20),
+            "warmth": (-0.10, 0.10),
+            "tint": (-0.05, 0.05),
+            "shadows": (-0.03, 0.11),
+            "highlights": (-0.13, 0.03),
+            "fade": (0.0, 0.21),
+            "sep": 0.09,
+        }
     q = dict(style)
-    q["exposure"] = max(0.86, min(1.18, 1.0 + (float(style.get("exposure", 1.0)) - 1.0) * s))
-    q["contrast"] = max(0.78, min(1.44, 1.0 + (float(style.get("contrast", 1.0)) - 1.0) * s))
-    q["saturation"] = max(0.0, min(1.52, 1.0 + (float(style.get("saturation", 1.0)) - 1.0) * s))
-    q["gamma"] = max(0.80, min(1.20, 1.0 + (float(style.get("gamma", 1.0)) - 1.0) * s))
-    q["warmth"] = max(-0.10, min(0.10, float(style.get("warmth", 0.0)) * s))
-    q["tint"] = max(-0.05, min(0.05, float(style.get("tint", 0.0)) * s))
-    q["shadows"] = max(-0.03, min(0.11, float(style.get("shadows", 0.0)) * s))
-    q["highlights"] = max(-0.13, min(0.03, float(style.get("highlights", 0.0)) * s))
-    q["fade"] = max(0.0, min(0.21, float(style.get("fade", 0.0)) * s))
+    q["exposure"] = max(lim["exposure"][0], min(lim["exposure"][1], 1.0 + (float(style.get("exposure", 1.0)) - 1.0) * s))
+    q["contrast"] = max(lim["contrast"][0], min(lim["contrast"][1], 1.0 + (float(style.get("contrast", 1.0)) - 1.0) * s))
+    q["saturation"] = max(lim["saturation"][0], min(lim["saturation"][1], 1.0 + (float(style.get("saturation", 1.0)) - 1.0) * s))
+    q["gamma"] = max(lim["gamma"][0], min(lim["gamma"][1], 1.0 + (float(style.get("gamma", 1.0)) - 1.0) * s))
+    q["warmth"] = max(lim["warmth"][0], min(lim["warmth"][1], float(style.get("warmth", 0.0)) * s))
+    q["tint"] = max(lim["tint"][0], min(lim["tint"][1], float(style.get("tint", 0.0)) * s))
+    q["shadows"] = max(lim["shadows"][0], min(lim["shadows"][1], float(style.get("shadows", 0.0)) * s))
+    q["highlights"] = max(lim["highlights"][0], min(lim["highlights"][1], float(style.get("highlights", 0.0)) * s))
+    q["fade"] = max(lim["fade"][0], min(lim["fade"][1], float(style.get("fade", 0.0)) * s))
     for key in ("sh", "hi"):
         v = np.array(style.get(key, (0.0, 0.0, 0.0)), np.float32) * s
-        q[key] = tuple(np.clip(v, -0.09, 0.09).tolist())
+        q[key] = tuple(np.clip(v, -lim["sep"], lim["sep"]).tolist())
     return q
 
 
@@ -528,7 +594,7 @@ TONE_DIRECTIONS = {
                  (-0.012, 0.0), (0.03, 0.08), (-0.03, 0.01), (0.93, 1.02), (0.01, 0.04),
                  sh=((-0.06, -0.03), (0.03, 0.06), (0.05, 0.08)),
                  hi=((0.0, 0.03), (0.03, 0.05), (0.02, 0.05))),
-    "银调": _tone("bleach", (0.96, 1.03), (1.15, 1.30), (0.18, 0.28), (-0.050, -0.020),
+    "银调": _tone("bleach", (0.96, 1.03), (1.15, 1.30), (0.46, 0.60), (-0.050, -0.020),
                  (-0.008, 0.004), (0.0, 0.04), (-0.06, -0.02), (0.90, 0.98), (0.0, 0.03),
                  sh=((-0.02, -0.005), (0.0, 0.01), (0.015, 0.035)),
                  hi=((0.02, 0.04), (0.02, 0.04), (0.02, 0.04))),
@@ -611,6 +677,26 @@ TONE_DIRECTIONS = {
 }
 
 
+# v2.78：定向色调的整体强调倍数。v2.77 在强图上看似有方向、在普通照片
+# 和带 FLUX 的结果里会被底图/通用艺术层稀释；这里把方向参数整体拉开，
+# 但仍保留各方向内部的强弱采样，不会变成 8 个固定参数。
+TONE_FAMILY_GAIN = {
+    "cool": 1.22,
+    "warm_film": 1.24,
+    "amber": 1.26,
+    "bleach": 1.18,
+    "neon": 1.24,
+    "pastel": 1.12,
+    "split": 1.22,
+    "teal_orange": 1.26,
+}
+
+
+def _tone_scale(value, gain=1.0):
+    """围绕中性值 1.0 放大影调参数，保留原本的高低方向。"""
+    return 1.0 + (float(value) - 1.0) * float(gain)
+
+
 def _tone_style(tone, base, rng, scene):
     spec = TONE_DIRECTIONS[tone]
     style = _adaptive_family_style(spec["family"], base, rng, scene)
@@ -620,17 +706,28 @@ def _tone_style(tone, base, rng, scene):
         if spec.get(key):
             style[key] = tuple(round(rng.uniform(float(lo), float(hi)), 5)
                                for lo, hi in spec[key])
+    gain = TONE_FAMILY_GAIN.get(spec["family"], 1.18)
+    for key in ("exposure", "contrast", "saturation", "gamma"):
+        style[key] = _tone_scale(style[key], gain)
+    for key in ("warmth", "tint", "shadows", "highlights", "fade"):
+        style[key] = float(style[key]) * gain
+    style["sh"] = tuple(round(float(x) * gain, 5) for x in style.get("sh", (0.0, 0.0, 0.0)))
+    style["hi"] = tuple(round(float(x) * gain, 5) for x in style.get("hi", (0.0, 0.0, 0.0)))
     portrait = scene == "portrait"
-    style["exposure"] = _clampf(style["exposure"], 0.84, 1.18)
-    style["contrast"] = _clampf(style["contrast"], 0.70, 1.52)
-    style["saturation"] = _clampf(style["saturation"], 0.01, 1.20 if portrait else 1.52)
-    style["warmth"] = _clampf(style["warmth"], -0.12, 0.12)
-    style["tint"] = _clampf(style["tint"], -0.05, 0.05)
-    style["shadows"] = _clampf(style["shadows"], -0.01, 0.17)
-    style["highlights"] = _clampf(style["highlights"], -0.16, 0.04)
-    style["gamma"] = _clampf(style["gamma"], 0.80, 1.22)
-    style["fade"] = _clampf(style["fade"], 0.0, 0.23)
+    # 人像不再把整张图压成“微冷/微暖”：皮肤由 protect_adaptive_target 的
+    # 肤色掩罩单独保护，背景、天空和阴影仍保留明确的定向色调。
+    style["exposure"] = _clampf(style["exposure"], 0.82, 1.20)
+    style["contrast"] = _clampf(style["contrast"], 0.68, 1.70)
+    style["saturation"] = _clampf(style["saturation"], 0.0, 1.45 if portrait else 1.78)
+    style["warmth"] = _clampf(style["warmth"], -0.135 if portrait else -0.16,
+                              0.135 if portrait else 0.16)
+    style["tint"] = _clampf(style["tint"], -0.06, 0.06)
+    style["shadows"] = _clampf(style["shadows"], -0.01, 0.20)
+    style["highlights"] = _clampf(style["highlights"], -0.19, 0.04)
+    style["gamma"] = _clampf(style["gamma"], 0.78, 1.24)
+    style["fade"] = _clampf(style["fade"], 0.0, 0.27)
     return style
+
 
 
 def _normalize_tone_dirs(raw):
@@ -1034,6 +1131,7 @@ def _double_second_plans(plans, seed=0, portrait=False):
             "name": second["name"],
             "style": second["style"],
             "desc": second.get("desc", ""),
+            "tone": second.get("tone"),
             "alpha": alpha,
         })
     return out
@@ -1111,10 +1209,25 @@ def protect_adaptive_target(src, target, boxes=None, skin_keep=0.28,
     return clip01(target)
 
 
-def artistic_grade(rgb, amount=0.0, preserve_bw=False):
+# v2.78：定向色调的艺术分离不再统一“冷暗部 + 暖高光”，否则会反向抵消
+# 用户选择的冷色/暖色；每个方向组使用自己的暗部/高光色相。
+TONE_ART_GRADE = {
+    "cool": ((-0.010, 0.006, 0.050), (0.004, 0.025, 0.045)),
+    "warm_film": ((0.040, 0.015, -0.020), (0.080, 0.035, -0.045)),
+    "amber": ((0.050, 0.018, -0.030), (0.090, 0.040, -0.050)),
+    "bleach": ((-0.008, 0.004, 0.040), (0.030, 0.030, 0.020)),
+    "neon": ((-0.020, 0.000, 0.070), (0.060, -0.010, 0.060)),
+    "pastel": ((0.025, 0.020, 0.035), (0.035, 0.025, 0.025)),
+    "split": ((-0.030, 0.025, 0.070), (0.080, 0.020, -0.050)),
+    "teal_orange": ((-0.035, 0.035, 0.075), (0.090, 0.030, -0.060)),
+}
+
+
+def artistic_grade(rgb, amount=0.0, preserve_bw=False, tone=None):
     """在已套用风格的目标图上加一层艺术调色：S 曲线、分离色调、轻褪色。
 
     这是调色目标层，不是空间滤镜，因此仍然会进入 LUT 拟合，套用后保持一致。
+    tone 非空时使用该色调方向的分离色，而不是固定的冷暗部/暖高光。
     """
     a = max(0.0, min(1.0, float(amount or 0.0)))
     if a <= 0.001:
@@ -1125,9 +1238,15 @@ def artistic_grade(rgb, amount=0.0, preserve_bw=False):
     x = x * (1.0 - 0.30 * a) + smooth * (0.30 * a)
     if not preserve_bw:
         l = luma(x)[..., None]
-        # 冷暗部 / 暖高光；典型电影分离色调
-        shadow_tone = np.array([-0.012, 0.003, 0.030], np.float32) * a
-        high_tone = np.array([0.032, 0.013, -0.022], np.float32) * a
+        family = TONE_DIRECTIONS.get(tone, {}).get("family") if tone else None
+        pair = TONE_ART_GRADE.get(family)
+        if pair:
+            shadow_tone = np.array(pair[0], np.float32) * a
+            high_tone = np.array(pair[1], np.float32) * a
+        else:
+            # 非定向模式保持 v2.77 的通用电影分离。
+            shadow_tone = np.array([-0.012, 0.003, 0.030], np.float32) * a
+            high_tone = np.array([0.032, 0.013, -0.022], np.float32) * a
         x = x + shadow_tone * np.power(1.0 - l, 2.0) + high_tone * np.power(l, 2.0)
         l = luma(x)[..., None]
         x = l + (x - l) * (1.0 + 0.12 * a)
@@ -1488,7 +1607,12 @@ def run(cfg):
     flux_dir = None
     if use_flux and mode in ("text", "auto"):
         if not prompt and mode == "auto":
-            prompt = info["suggestions"][0]
+            if tone_active:
+                # FLUX 也接收所选方向，避免 v2.77 里 AI 目标仍是随机场景建议，
+                # 再把定向色调稀释成“另一种颜色”。
+                prompt = "、".join(tone_sel[:4]) + "，电影感调色，明确的色调方向，主体自然"
+            else:
+                prompt = info["suggestions"][0]
         flux_dir = tempfile.mkdtemp(prefix="ibt_lutflux_")
         flux_path, ferr = flux_target(source_path, prompt, flux_dir, cfg.get("seed", 0))
         if flux_path:
@@ -1552,7 +1676,8 @@ def run(cfg):
     else:  # auto
         # 自动匹配本来就是为了“出风格”；在用户艺术感基础上再加一层，
         # 避免默认 35% 时仍然太接近原图。固定配方模式保持用户原值。
-        auto_art = min(1.0, art + 0.20)
+        # v2.78：定向色调再额外加一点艺术层，让方向不只是“偏色”。
+        auto_art = min(1.0, art + (0.30 if tone_active else 0.20))
         if adaptive:
             # v2.75：不查固定配方表；8 个美术方向各自采样强度与色相。
             # v2.77：如果选了色调方向，则在这 8 个候选槽位内按所选方向定向生成。
@@ -1569,12 +1694,25 @@ def run(cfg):
                 if base_target is not None:
                     base_target = artistic_grade(base_target, auto_art)
                     plan_targets = []
-                    for p in adaptive_plans:
-                        st = boost_style(p["style"], style_strength)
-                        local = artistic_grade(apply_style(src, st), auto_art,
-                                               preserve_bw=(float(st.get("saturation", 1.0)) < 0.05))
-                        local = protect_adaptive_target(src, local, boxes)
-                        plan_targets.append(clip01(base_target * 0.55 + local * 0.45))
+                    if tone_active:
+                        for p in adaptive_plans:
+                            st = boost_style(p["style"], style_strength, extended=True)
+                            local = artistic_grade(apply_style(src, st), auto_art,
+                                                   preserve_bw=(float(st.get("saturation", 1.0)) < 0.05),
+                                                   tone=p.get("tone"))
+                            local = protect_adaptive_target(src, local, boxes)
+                            # v2.78：定向色调必须是主体，FLUX 只提供 20% 的
+                            # 纹理/明暗提示；v2.77 的 55% FLUX 会把方向拉走。
+                            mixed = clip01(base_target * 0.20 + local * 0.80)
+                            plan_targets.append(protect_adaptive_target(src, mixed, boxes))
+                    else:
+                        # 未选方向：完整保留 v2.77/v2.76 的 55/45 行为。
+                        for p in adaptive_plans:
+                            st = boost_style(p["style"], style_strength)
+                            local = artistic_grade(apply_style(src, st), auto_art,
+                                                   preserve_bw=(float(st.get("saturation", 1.0)) < 0.05))
+                            local = protect_adaptive_target(src, local, boxes)
+                            plan_targets.append(clip01(base_target * 0.55 + local * 0.45))
             else:
                 base_target = None
         else:
@@ -1624,9 +1762,11 @@ def run(cfg):
             target = base_target
         elif adaptive_plans is not None and i < len(adaptive_plans):
             # 每图新配方：按用户强度放大后，再套艺术调色和肤色/高光保护。
-            st = boost_style(adaptive_plans[i]["style"], style_strength)
+            st = boost_style(adaptive_plans[i]["style"], style_strength,
+                             extended=bool(adaptive_plans[i].get("tone")))
             target = artistic_grade(apply_style(src, st), auto_art,
-                                    preserve_bw=(float(st.get("saturation", 1.0)) < 0.05))
+                                    preserve_bw=(float(st.get("saturation", 1.0)) < 0.05),
+                                    tone=adaptive_plans[i].get("tone"))
             target = protect_adaptive_target(src, target, boxes)
         else:
             # 自动固定配方/文字：每个方向先按用户强度放大配方，再加艺术调色。
@@ -1647,11 +1787,13 @@ def run(cfg):
             if portrait_guard:
                 target = protect_adaptive_target(src, target, boxes, skin_keep=0.12,
                                                  extra_mask=portrait_extra, extra_pull=0.55)
-            second_style = boost_style(second["style"], style_strength)
+            second_style = boost_style(second["style"], style_strength,
+                                       extended=bool(second.get("tone")))
             # 第二层从主调目标继续调色，再做肤色/高光保护；两层是串联关系。
             second_art = min(1.0, art * 0.60 + (0.10 if adaptive else 0.0))
             second_target = artistic_grade(apply_style(target, second_style), second_art,
-                                           preserve_bw=(float(second_style.get("saturation", 1.0)) < 0.05))
+                                           preserve_bw=(float(second_style.get("saturation", 1.0)) < 0.05),
+                                           tone=second.get("tone"))
             second_target = protect_adaptive_target(src, second_target, boxes, skin_keep=0.16,
                                                    extra_mask=portrait_extra, extra_pull=0.35)
             alpha = max(0.25, min(0.65, float(second.get("alpha", 0.42))))
