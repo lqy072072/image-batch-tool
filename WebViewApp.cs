@@ -1032,7 +1032,7 @@ namespace ImageBatchTool
                     }
                     if (line.StartsWith("LUT_3D_INPUT_RANGE", StringComparison.OrdinalIgnoreCase))
                     {
-                        var rp = line.Substring(17).Trim().Split(new[]{' ','\t'}, StringSplitOptions.RemoveEmptyEntries);
+                        var rp = line.Substring(18).Trim().Split(new[]{' ','\t'}, StringSplitOptions.RemoveEmptyEntries);
                         if (rp.Length >= 2)
                         {
                             float.TryParse(rp[0], NumberStyles.Float, CultureInfo.InvariantCulture, out lut.InputMin);
@@ -2551,6 +2551,8 @@ namespace ImageBatchTool
 
         // 预览防抖：拖滑块时取消上一次未完成的渲染
         int previewToken = 0;
+        // v2.79 LUT 编辑器预览防抖（独立于主预览）
+        int lutStudioPreviewToken = 0;
         // D3D11 immediate context 不是线程安全的：预览线程与导出线程会同时走 GPU，
         // 并发进入原生 gpu_* 函数会导致 AccessViolation（进程直接崩溃）。
         static readonly object GpuLock = new object();
@@ -4763,6 +4765,21 @@ namespace ImageBatchTool
                             AiLutSave(B64Text(parts[1]));
                         }
                         break;
+                    case "lutstudiogrid": {
+                            if (parts.Length < 2) break;
+                            LutStudioSendGrid(B64Text(parts[1]));
+                        }
+                        break;
+                    case "lutstudiopreview": {
+                            if (parts.Length < 2) break;
+                            LutStudioPreview(B64Text(parts[1]));
+                        }
+                        break;
+                    case "lutstudiosave": {
+                            if (parts.Length < 2) break;
+                            LutStudioSave(B64Text(parts[1]));
+                        }
+                        break;
                     case "ailutopenfolder": {
                             try {
                                 string ad = Path.Combine(Application.StartupPath, "luts", "AI生成");
@@ -4998,6 +5015,417 @@ namespace ImageBatchTool
                 Send("{\"type\":\"toast\",\"msg\":" + JsonStr("已保存到「我的-LUT」：" + Path.GetFileNameWithoutExtension(dst)) + "}");
             } catch (Exception ex) {
                 Send("{\"type\":\"toast\",\"msg\":" + JsonStr("保存 AI LUT 失败：" + ex.Message) + "}");
+            }
+        }
+
+        // ===== v2.79 LUT 编辑器 =====
+        const int LutStudioSize = 33;
+
+        Dictionary<string, object> LutStudioCfg(string json)
+        {
+            try {
+                return new System.Web.Script.Serialization.JavaScriptSerializer()
+                    .DeserializeObject(json) as Dictionary<string, object>;
+            } catch { return null; }
+        }
+
+        double LutStudioNum(Dictionary<string, object> d, string key, double def)
+        {
+            try {
+                if (d != null && d.ContainsKey(key) && d[key] != null)
+                    return Convert.ToDouble(d[key], CultureInfo.InvariantCulture);
+            } catch { }
+            return def;
+        }
+
+        string LutStudioStr(Dictionary<string, object> d, string key, string def)
+        {
+            try {
+                if (d != null && d.ContainsKey(key) && d[key] != null)
+                    return Convert.ToString(d[key], CultureInfo.InvariantCulture);
+            } catch { }
+            return def;
+        }
+
+        static float LutStudioClamp01(double v)
+        {
+            return (float)(v < 0 ? 0 : (v > 1 ? 1 : v));
+        }
+
+        CubeLut LutStudioLoadBase(string spec, out string err)
+        {
+            err = null;
+            if (string.IsNullOrWhiteSpace(spec)) return null;
+            int sep = spec.IndexOf('|');
+            string group = sep > 0 ? spec.Substring(0, sep) : "";
+            string name = sep > 0 ? spec.Substring(sep + 1) : spec;
+            string path = FindLutFile(group, name);
+            if (path == null) {
+                err = "找不到基础 LUT：" + name;
+                return null;
+            }
+            try {
+                CubeLut lut = CubeLut.Load(path);
+                if (lut == null || lut.Table == null || lut.Size < 2) {
+                    err = "基础 LUT 格式无效：" + name;
+                    return null;
+                }
+                return lut;
+            } catch (Exception ex) {
+                err = "基础 LUT 读取失败：" + ex.Message;
+                return null;
+            }
+        }
+
+        // v2.81：把基础 LUT 展开成 33³ 的 8-bit 色卡，前端直接编辑每个格点的输出颜色。
+        // 数据顺序为 R 最快，随后 G、B，和 .cube 标准以及 CubeLut.Table 一致。
+        void LutStudioSendGrid(string cfgJson)
+        {
+            Dictionary<string, object> cfg = LutStudioCfg(cfgJson);
+            if (cfg == null) { Send("{\"type\":\"lutstudioerror\",\"op\":\"grid\",\"msg\":\"参数格式错误\"}"); return; }
+            int seq = 0;
+            try { seq = Convert.ToInt32(LutStudioNum(cfg, "seq", 0)); } catch { }
+            string baseSpec = LutStudioStr(cfg, "base", "");
+            try
+            {
+                string err;
+                CubeLut baseLut = LutStudioLoadBase(baseSpec, out err);
+                if (err != null)
+                {
+                    Send("{\"type\":\"lutstudioerror\",\"op\":\"grid\",\"seq\":" + seq + ",\"msg\":" + JsonStr(err) + "}");
+                    return;
+                }
+
+                int n = LutStudioSize;
+                byte[] data = new byte[n * n * n * 3];
+                for (int bi = 0; bi < n; bi++)
+                {
+                    double ib = bi / (double)(n - 1);
+                    for (int gi = 0; gi < n; gi++)
+                    {
+                        double ig = gi / (double)(n - 1);
+                        for (int ri = 0; ri < n; ri++)
+                        {
+                            double ir = ri / (double)(n - 1);
+                            double r = ir, g = ig, b = ib;
+                            if (baseLut != null)
+                            {
+                                double lo = baseLut.InputMin, hi = baseLut.InputMax;
+                                double br = ir, bg = ig, bb = ib;
+                                if (Math.Abs(lo) > 0.001 || Math.Abs(hi - 1.0) > 0.001)
+                                {
+                                    double span = Math.Max(1e-4, hi - lo);
+                                    br = lo + ir * span;
+                                    bg = lo + ig * span;
+                                    bb = lo + ib * span;
+                                }
+                                float rr, gg, bbv;
+                                CubeLut.SampleTetra(baseLut.Table, baseLut.Size,
+                                    (float)br, (float)bg, (float)bb, out rr, out gg, out bbv);
+                                r = rr; g = gg; b = bbv;
+                            }
+                            int idx = ((bi * n + gi) * n + ri) * 3;
+                            data[idx] = (byte)Math.Max(0, Math.Min(255, (int)Math.Round(r * 255.0)));
+                            data[idx + 1] = (byte)Math.Max(0, Math.Min(255, (int)Math.Round(g * 255.0)));
+                            data[idx + 2] = (byte)Math.Max(0, Math.Min(255, (int)Math.Round(b * 255.0)));
+                        }
+                    }
+                }
+                string b64 = Convert.ToBase64String(data);
+                Send("{\"type\":\"lutstudiogrid\",\"seq\":" + seq +
+                     ",\"base\":" + JsonStr(baseSpec) +
+                     ",\"data\":" + JsonStr(b64) + "}");
+            }
+            catch (Exception ex)
+            {
+                Send("{\"type\":\"lutstudioerror\",\"op\":\"grid\",\"seq\":" + seq +
+                     ",\"msg\":" + JsonStr("色卡载入失败：" + ex.Message) + "}");
+            }
+        }
+
+        // 以 33³ 网格重建 LUT：先采样基础 LUT，再叠加用户在编辑器里的调整。
+        // 输出始终是 R 最快顺序，和 CubeLut.Table / .cube 标准一致。
+        float[] LutStudioBuild(string baseSpec, Dictionary<string, object> cfg, out string err)
+        {
+            err = null;
+            CubeLut baseLut = LutStudioLoadBase(baseSpec, out err);
+            if (err != null) return null;
+
+            Dictionary<string, object> p = null;
+            if (cfg != null && cfg.ContainsKey("params")) p = cfg["params"] as Dictionary<string, object>;
+
+            double exposure = LutStudioNum(p, "exposure", 0) / 50.0;      // ±2 EV
+            double contrast = LutStudioNum(p, "contrast", 100) / 100.0;  // 0.5..1.5
+            double saturation = LutStudioNum(p, "saturation", 100) / 100.0; // 0..2
+            double temperature = LutStudioNum(p, "temperature", 0) / 100.0;
+            double tint = LutStudioNum(p, "tint", 0) / 100.0;
+            double shadows = LutStudioNum(p, "shadows", 0) / 100.0;
+            double highlights = LutStudioNum(p, "highlights", 0) / 100.0;
+            double gamma = LutStudioNum(p, "gamma", 100) / 100.0;
+            if (gamma < 0.1) gamma = 0.1;
+
+            int n = LutStudioSize;
+            float[] table = new float[n * n * n * 3];
+            for (int bi = 0; bi < n; bi++)
+            {
+                float ib = bi / (float)(n - 1);
+                for (int gi = 0; gi < n; gi++)
+                {
+                    float ig = gi / (float)(n - 1);
+                    for (int ri = 0; ri < n; ri++)
+                    {
+                        float ir = ri / (float)(n - 1);
+                        double r = ir, g = ig, b = ib;
+
+                        if (baseLut != null)
+                        {
+                            // 基础 LUT 若声明了非默认输入范围（Log 型），先把 sRGB 输入映射到该范围，
+                            // 这样「编辑已有 LUT」得到的结果和主程序的 Log 套用路径一致。
+                            double lo = baseLut.InputMin, hi = baseLut.InputMax;
+                            double br = ir, bg = ig, bb = ib;
+                            if (Math.Abs(lo) > 0.001 || Math.Abs(hi - 1.0) > 0.001)
+                            {
+                                double span = Math.Max(1e-4, hi - lo);
+                                br = lo + ir * span;
+                                bg = lo + ig * span;
+                                bb = lo + ib * span;
+                            }
+                            float rr, gg, bbv;
+                            CubeLut.SampleTetra(baseLut.Table, baseLut.Size,
+                                (float)br, (float)bg, (float)bb, out rr, out gg, out bbv);
+                            r = rr; g = gg; b = bbv;
+                        }
+
+                        // 曝光
+                        if (Math.Abs(exposure) > 0.0001)
+                        {
+                            double mul = Math.Pow(2.0, exposure);
+                            r *= mul; g *= mul; b *= mul;
+                        }
+                        // 对比（以 0.5 中灰为轴）
+                        if (Math.Abs(contrast - 1.0) > 0.0001)
+                        {
+                            r = (r - 0.5) * contrast + 0.5;
+                            g = (g - 0.5) * contrast + 0.5;
+                            b = (b - 0.5) * contrast + 0.5;
+                        }
+                        // 饱和度
+                        if (Math.Abs(saturation - 1.0) > 0.0001)
+                        {
+                            double luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+                            r = luma + (r - luma) * saturation;
+                            g = luma + (g - luma) * saturation;
+                            b = luma + (b - luma) * saturation;
+                        }
+                        // 阴影 / 高光（按当前亮度加权，避免互相污染）
+                        if (Math.Abs(shadows) > 0.0001 || Math.Abs(highlights) > 0.0001)
+                        {
+                            double luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+                            if (luma < 0) luma = 0; else if (luma > 1) luma = 1;
+                            double sh = shadows * (1.0 - luma) * (1.0 - luma) * 0.28;
+                            double hi = highlights * luma * luma * 0.28;
+                            r += sh + hi; g += sh + hi; b += sh + hi;
+                        }
+                        // 色温 / 色调
+                        if (Math.Abs(temperature) > 0.0001)
+                        {
+                            r += temperature * 0.14;
+                            b -= temperature * 0.14;
+                        }
+                        if (Math.Abs(tint) > 0.0001)
+                        {
+                            g += tint * 0.10;
+                            r -= tint * 0.03;
+                            b -= tint * 0.03;
+                        }
+                        // 伽马
+                        if (Math.Abs(gamma - 1.0) > 0.0001)
+                        {
+                            double inv = 1.0 / gamma;
+                            r = Math.Pow(r < 0 ? 0 : (r > 1 ? 1 : r), inv);
+                            g = Math.Pow(g < 0 ? 0 : (g > 1 ? 1 : g), inv);
+                            b = Math.Pow(b < 0 ? 0 : (b > 1 ? 1 : b), inv);
+                        }
+
+                        int idx = ((bi * n + gi) * n + ri) * 3;
+                        table[idx] = LutStudioClamp01(r);
+                        table[idx + 1] = LutStudioClamp01(g);
+                        table[idx + 2] = LutStudioClamp01(b);
+                    }
+                }
+            }
+            return table;
+        }
+
+        // v2.81：优先使用前端传来的完整 33³ 色卡；旧 params 配置仍保留作为兼容回退。
+        float[] LutStudioTableFromCfg(Dictionary<string, object> cfg, out string err)
+        {
+            err = null;
+            string encoded = LutStudioStr(cfg, "grid", "");
+            if (!string.IsNullOrEmpty(encoded))
+            {
+                byte[] bytes;
+                try { bytes = Convert.FromBase64String(encoded); }
+                catch { err = "33³ 色卡数据格式错误"; return null; }
+                int n = LutStudioSize;
+                int need = n * n * n * 3;
+                if (bytes == null || bytes.Length != need)
+                {
+                    err = "33³ 色卡数据长度不正确";
+                    return null;
+                }
+                float[] table = new float[need];
+                for (int i = 0; i < need; i++) table[i] = bytes[i] / 255f;
+                return table;
+            }
+            return LutStudioBuild(LutStudioStr(cfg, "base", ""), cfg, out err);
+        }
+
+        void LutStudioSaveCube(string path, float[] table)
+        {
+            var sb = new StringBuilder(table.Length * 14);
+            string title = Path.GetFileNameWithoutExtension(path).Replace("\"", "");
+            sb.Append("TITLE \"").Append(title).Append("\"\r\n");
+            sb.Append("LUT_3D_SIZE ").Append(LutStudioSize).Append("\r\n");
+            sb.Append("DOMAIN_MIN 0.0 0.0 0.0\r\n");
+            sb.Append("DOMAIN_MAX 1.0 1.0 1.0\r\n");
+            sb.Append("LUT_3D_INPUT_RANGE 0.0 1.0\r\n\r\n");
+            for (int i = 0; i + 2 < table.Length; i += 3)
+            {
+                sb.Append(table[i].ToString("0.000000", CultureInfo.InvariantCulture)).Append(' ')
+                  .Append(table[i + 1].ToString("0.000000", CultureInfo.InvariantCulture)).Append(' ')
+                  .Append(table[i + 2].ToString("0.000000", CultureInfo.InvariantCulture)).Append("\r\n");
+            }
+            File.WriteAllText(path, sb.ToString(), new UTF8Encoding(false));
+        }
+
+        void LutStudioPreview(string cfgJson)
+        {
+            Dictionary<string, object> cfg = LutStudioCfg(cfgJson);
+            if (cfg == null) { Send("{\"type\":\"lutstudioerror\",\"op\":\"preview\",\"msg\":\"参数格式错误\"}"); return; }
+            int seq = 0;
+            try { seq = Convert.ToInt32(LutStudioNum(cfg, "seq", 0)); } catch { }
+            string srcPath = (selected >= 0 && selected < files.Count) ? files[selected] : null;
+            int my = Interlocked.Increment(ref lutStudioPreviewToken);
+
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                try
+                {
+                    if (Volatile.Read(ref lutStudioPreviewToken) != my) return;
+                    string err;
+                    float[] table = LutStudioTableFromCfg(cfg, out err);
+                    if (table == null)
+                    {
+                        Send("{\"type\":\"lutstudioerror\",\"op\":\"preview\",\"seq\":" + seq + ",\"msg\":" + JsonStr(err ?? "LUT 构建失败") + "}");
+                        return;
+                    }
+                    if (string.IsNullOrEmpty(srcPath) || !File.Exists(srcPath))
+                    {
+                        Send("{\"type\":\"lutstudiopreview\",\"seq\":" + seq + ",\"data\":\"\"}");
+                        return;
+                    }
+                    if (Volatile.Read(ref lutStudioPreviewToken) != my) return;
+
+                    string data;
+                    using (var bmp = new Bitmap(srcPath))
+                    {
+                        int max = 960;
+                        double sc = Math.Min(1.0, Math.Min(max / (double)bmp.Width, max / (double)bmp.Height));
+                        int tw = Math.Max(1, (int)Math.Round(bmp.Width * sc));
+                        int th = Math.Max(1, (int)Math.Round(bmp.Height * sc));
+                        using (var small = (sc < 0.999) ? new Bitmap(bmp, tw, th) : new Bitmap(bmp))
+                        {
+                            var rect = new Rectangle(0, 0, small.Width, small.Height);
+                            var bd = small.LockBits(rect, ImageLockMode.ReadWrite, PixelFormat.Format32bppArgb);
+                            try
+                            {
+                                int stride = bd.Stride;
+                                byte[] buf = new byte[stride * small.Height];
+                                Marshal.Copy(bd.Scan0, buf, 0, buf.Length);
+                                for (int y = 0; y < small.Height; y++)
+                                {
+                                    int row = y * stride;
+                                    for (int x = 0; x < small.Width; x++)
+                                    {
+                                        int i = row + x * 4;
+                                        float rr = buf[i + 2] / 255f;
+                                        float gg = buf[i + 1] / 255f;
+                                        float bb = buf[i] / 255f;
+                                        float nr, ng, nb;
+                                        CubeLut.SampleTetra(table, LutStudioSize, rr, gg, bb, out nr, out ng, out nb);
+                                        buf[i] = (byte)Math.Max(0, Math.Min(255, (int)Math.Round(nb * 255f)));
+                                        buf[i + 1] = (byte)Math.Max(0, Math.Min(255, (int)Math.Round(ng * 255f)));
+                                        buf[i + 2] = (byte)Math.Max(0, Math.Min(255, (int)Math.Round(nr * 255f)));
+                                    }
+                                }
+                                Marshal.Copy(buf, 0, bd.Scan0, buf.Length);
+                            }
+                            finally { small.UnlockBits(bd); }
+                            data = "data:image/jpeg;base64," + B64(small, 84);
+                        }
+                    }
+                    if (Volatile.Read(ref lutStudioPreviewToken) != my) return;
+                    Send("{\"type\":\"lutstudiopreview\",\"seq\":" + seq + ",\"data\":" + JsonStr(data) + "}");
+                }
+                catch (Exception ex)
+                {
+                    Send("{\"type\":\"lutstudioerror\",\"op\":\"preview\",\"seq\":" + seq + ",\"msg\":" + JsonStr("预览失败：" + ex.Message) + "}");
+                }
+            });
+        }
+
+        static string LutStudioSafeName(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return "我的 LUT";
+            foreach (char c in Path.GetInvalidFileNameChars()) name = name.Replace(c, '_');
+            name = name.Replace("|", "_").Trim().TrimEnd('.');
+            if (name.Length > 60) name = name.Substring(0, 60).Trim();
+            return string.IsNullOrEmpty(name) ? "我的 LUT" : name;
+        }
+
+        void LutStudioSave(string cfgJson)
+        {
+            Dictionary<string, object> cfg = LutStudioCfg(cfgJson);
+            if (cfg == null) { Send("{\"type\":\"lutstudioerror\",\"op\":\"save\",\"msg\":\"参数格式错误\"}"); return; }
+            string name = LutStudioSafeName(LutStudioStr(cfg, "name", "我的 LUT"));
+            try
+            {
+                string err;
+                float[] table = LutStudioTableFromCfg(cfg, out err);
+                if (table == null)
+                {
+                    Send("{\"type\":\"lutstudioerror\",\"op\":\"save\",\"msg\":" + JsonStr(err ?? "LUT 构建失败") + "}");
+                    return;
+                }
+                string dir = Path.Combine(Application.StartupPath, "luts", "我的-LUT");
+                Directory.CreateDirectory(dir);
+                string dst = Path.Combine(dir, name + ".cube");
+                int n = 2;
+                while (File.Exists(dst)) { dst = Path.Combine(dir, name + "_" + n + ".cube"); n++; }
+                LutStudioSaveCube(dst, table);
+
+                LoadLuts(Path.Combine(Application.StartupPath, "luts"));
+                activeLutPath = dst;
+                activeLut = null;
+                lutAnalyzed = false;
+                aiLutFullStrength = true;
+                lutMode = "direct";
+                par["filterStrength"] = 100;
+                par["chroma"] = 100;
+                par["filmContrast"] = 0;
+                ResetAiCache();
+                Log("LUT 编辑器保存: " + dst);
+                SendState();
+                QueuePreview();
+                Send("{\"type\":\"lutstudiosaved\",\"path\":" + JsonStr(dst) +
+                     ",\"name\":" + JsonStr(Path.GetFileNameWithoutExtension(dst)) +
+                     ",\"lutmode\":\"direct\",\"filterStrength\":100,\"chroma\":100,\"filmContrast\":0}");
+                Send("{\"type\":\"toast\",\"msg\":" + JsonStr("已保存到「我的-LUT」并套用：" + Path.GetFileNameWithoutExtension(dst)) + "}");
+            }
+            catch (Exception ex)
+            {
+                Send("{\"type\":\"lutstudioerror\",\"op\":\"save\",\"msg\":" + JsonStr("保存失败：" + ex.Message) + "}");
             }
         }
 

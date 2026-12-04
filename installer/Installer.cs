@@ -64,7 +64,7 @@ namespace ImageBatchInstaller
             StartPosition = FormStartPosition.CenterScreen;
             BackColor = BgColor;
             ForeColor = TextColor;
-            Text = "图片批处理工具 v2.78";
+            Text = "图片批处理工具 v2.79";
             DoubleBuffered = true;
 
             ApplyWindowRoundedRegion();
@@ -104,7 +104,7 @@ namespace ImageBatchInstaller
             AddCloseCircle(16, 12);
 
             var titleText = new Label();
-            titleText.Text = "图片批处理工具 v2.78 安装向导";
+            titleText.Text = "图片批处理工具 v2.79 安装向导";
             titleText.ForeColor = SubTextColor;
             titleText.Font = new Font("微软雅黑", 9f);
             titleText.AutoSize = false;
@@ -215,7 +215,7 @@ namespace ImageBatchInstaller
             {
                 subtitleLabel.Text = "安装向导";
                 var welcome = new Label();
-                welcome.Text = "版本 2.78\n\n点击\"下一步\"继续安装，或\"取消\"退出安装。";
+                welcome.Text = "版本 2.79\n\n点击\"下一步\"继续安装，或\"取消\"退出安装。";
                 welcome.Font = new Font("微软雅黑", 10.5f);
                 welcome.ForeColor = TextColor;
                 welcome.BackColor = BgColor;
@@ -723,7 +723,7 @@ namespace ImageBatchInstaller
         void WriteRootReadme(string targetPath, bool album, bool edit)
         {
             var sb = new StringBuilder();
-            sb.AppendLine("图片批处理工具 v2.78");
+            sb.AppendLine("图片批处理工具 v2.79");
             sb.AppendLine();
             if (album) sb.AppendLine("相册：相册\\相册.exe");
             if (edit) sb.AppendLine("图片编辑：图片编辑\\图片编辑.exe");
@@ -753,8 +753,8 @@ namespace ImageBatchInstaller
             using (RegistryKey k = Registry.CurrentUser.CreateSubKey(baseKey + "\\" + keyName))
             {
                 if (k == null) return;
-                k.SetValue("DisplayName", "图片批处理工具 v2.78（" + component + "）");
-                k.SetValue("DisplayVersion", "2.78");
+                k.SetValue("DisplayName", "图片批处理工具 v2.79（" + component + "）");
+                k.SetValue("DisplayVersion", "2.79");
                 k.SetValue("Publisher", "純潔の工口君");
                 k.SetValue("InstallLocation", targetPath);
                 k.SetValue("DisplayIcon", iconPath);

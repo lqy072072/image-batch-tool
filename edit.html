@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>图片编辑</title>
 <style>
 * { box-sizing:border-box; margin:0; padding:0; font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","SF Pro Icons","Helvetica Neue","PingFang SC","Hiragino Sans GB","Microsoft YaHei UI",sans-serif; user-select:none; }
@@ -550,6 +550,234 @@ body.skin-light .ailut-card-actions .ailut-btn.apply { background:#1d1d1f; color
   .ailut-cards { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
 
+/* ===== v2.81 33³ 色卡 LUT 编辑器 ===== */
+.lut-studio-entry { background:#2c2c2e; color:#f5f5f7; border-color:#48484a; }
+.lut-studio-entry:hover { background:#3a3a3c; }
+body.skin-light .lut-studio-entry { background:#fff; color:#1d1d1f; border-color:#d1d1d6; }
+body.skin-light .lut-studio-entry:hover { background:#ececef; }
+.lutstudio-panel { width:min(1180px,96vw); height:min(760px,92vh); }
+.lutstudio-body { display:grid; grid-template-columns:352px minmax(0,1fr); flex:1 1 auto; min-height:0; }
+.lutstudio-left { padding:14px 16px 16px 20px; border-right:1px solid #303032; overflow-y:auto; }
+.lutstudio-right { padding:14px 20px 16px 16px; display:flex; flex-direction:column; min-width:0; min-height:0; }
+.lutstudio-field { margin-bottom:10px; }
+.lutstudio-label { display:flex; align-items:center; justify-content:space-between; gap:8px; color:#8e8e93;
+                   font-size:10.5px; letter-spacing:.35px; margin-bottom:6px; }
+.lutstudio-label span:last-child { color:#6e6e73; letter-spacing:0; text-transform:none; }
+.lutstudio-select, .lutstudio-name { width:100%; box-sizing:border-box; background:#252527; color:#f2f2f4;
+                   border:1px solid #3a3a3c; border-radius:8px; padding:8px 10px; font-size:12px; outline:none; }
+.lutstudio-select:focus, .lutstudio-name:focus { border-color:#0a84ff; box-shadow:0 0 0 2px rgba(10,132,255,.18); }
+.lutstudio-sep { height:1px; background:#303032; margin:4px 0 10px; }
+.lutstudio-slice-row { display:flex; align-items:center; gap:8px; margin:2px 0 8px; }
+.lutstudio-slice-row input[type=range],
+.lutstudio-adj-row input[type=range],
+.lutstudio-rgb-row input[type=range] { flex:1; min-width:0; -webkit-appearance:none; appearance:none;
+                 height:4px; background:#555; border-radius:2px; outline:none; cursor:pointer; }
+.lutstudio-slice-row input[type=range]::-webkit-slider-thumb,
+.lutstudio-adj-row input[type=range]::-webkit-slider-thumb,
+.lutstudio-rgb-row input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; appearance:none;
+                 width:12px; height:12px; border-radius:50%; background:#e8e8e8; cursor:pointer; }
+.lutstudio-slice-btn { flex-shrink:0; width:24px; height:24px; padding:0; border-radius:6px; border:1px solid #3a3a3c;
+                       background:#2c2c2e; color:#f5f5f7; font-size:14px; line-height:20px; cursor:pointer; }
+.lutstudio-slice-btn:hover { background:#3a3a3c; }
+.lutstudio-layer-badge { flex-shrink:0; min-width:48px; text-align:center; color:#f5f5f7; font-size:10.5px;
+                         font-variant-numeric:tabular-nums; }
+.lutstudio-grid-head { display:flex; align-items:center; justify-content:space-between; color:#6e6e73;
+                       font-size:9.5px; margin:2px 2px 4px; letter-spacing:.3px; }
+.lutstudio-grid-head .r { color:#8e8e93; }
+.lutstudio-grid-wrap { position:relative; width:100%; aspect-ratio:1/1; box-sizing:border-box; padding:5px;
+                       background:#111; border:1px solid #3a3a3c; border-radius:9px; overflow:hidden; }
+.lutstudio-grid { width:100%; height:100%; display:grid; grid-template-columns:repeat(33,minmax(0,1fr));
+                  grid-template-rows:repeat(33,minmax(0,1fr)); gap:1px; }
+.lutstudio-cell { min-width:0; min-height:0; border-radius:1px; cursor:crosshair; position:relative; }
+.lutstudio-cell:hover { outline:1px solid #fff; outline-offset:0; z-index:2; }
+.lutstudio-cell.sel { outline:2px solid #0a84ff; outline-offset:0; z-index:3;
+                      box-shadow:inset 0 0 0 1px rgba(255,255,255,.85); }
+.lutstudio-grid-empty { position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+                        text-align:center; color:#777; font-size:11px; line-height:1.6; padding:18px; }
+.lutstudio-grid-foot { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:7px 1px 0; }
+.lutstudio-grid-hint { color:#77777d; font-size:9.5px; line-height:1.4; min-width:0; }
+.lutstudio-layer-tools { display:flex; gap:5px; margin:6px 1px 0; }
+.lutstudio-layer-tools .lutstudio-layer-reset { flex:1; padding:5px 3px; font-size:9.5px; }
+.lutstudio-layer-reset.lutstudio-layer-adjust { color:#8bb8ff; border-color:#31527d; }
+.lutstudio-layer-reset.lutstudio-layer-adjust:hover { background:#17263a; color:#b8d6ff; }
+.lutstudio-layer-reset.lutstudio-layer-adjust.active { background:#17345a; color:#d7e9ff; border-color:#4f8ed6; }
+.lutstudio-layer-adj { display:none; margin-top:8px; padding:8px 9px 9px; background:#1c1c1e;
+                       border:1px solid #333; border-radius:9px; flex-shrink:0; }
+.lutstudio-layer-adj.active { display:block; }
+.lutstudio-adj-head { display:flex; align-items:center; justify-content:space-between; gap:8px; color:#f5f5f7;
+                      font-size:10px; margin-bottom:5px; }
+.lutstudio-adj-head span:last-child { color:#77777d; font-size:9px; }
+.lutstudio-adj-row { display:flex; align-items:center; gap:6px; margin:5px 0; }
+.lutstudio-adj-row select { flex:1; min-width:0; height:22px; background:#1f1f1f; color:#f5f5f7; border:1px solid #3a3a3c;
+                              border-radius:5px; padding:2px 4px; font-size:9px; outline:none; }
+body.skin-light .lutstudio-adj-row select { background:#fff; color:#1d1d1f; border-color:#d1d1d6; }
+.lutstudio-adj-row span { width:42px; flex-shrink:0; color:#8e8e93; font-size:9.5px; }
+.lutstudio-adj-row b { width:28px; flex-shrink:0; text-align:right; color:#f5f5f7; font-size:9.5px;
+                       font-weight:500; font-variant-numeric:tabular-nums; }
+.lutstudio-adj-actions { display:flex; gap:6px; margin-top:8px; }
+.lutstudio-adj-actions .ailut-btn { flex:1; padding:6px 8px; font-size:10.5px; }
+.lutstudio-layer-reset { flex-shrink:0; padding:3px 7px; border-radius:5px; border:1px solid #3a3a3c;
+                         background:transparent; color:#8e8e93; font-size:9.5px; cursor:pointer; }
+.lutstudio-layer-reset:hover { background:#2c2c2e; color:#f5f5f7; }
+.lutstudio-layer-fill { color:#f0b45b; border-color:#6b4a1f; }
+.lutstudio-layer-fill:hover { background:#3a2a14; color:#ffd28a; }
+.lutstudio-actions { display:flex; gap:8px; margin-top:12px; }
+.lutstudio-actions .ailut-btn { flex:1; padding:9px 8px; }
+.lutstudio-tip { color:#77777d; font-size:10px; line-height:1.5; margin-top:8px; }
+.lutstudio-preview { flex:1 1 auto; min-height:0; position:relative; display:flex; align-items:center;
+                     justify-content:center; background:#111; border:1px solid #333; border-radius:12px; overflow:hidden; }
+.lutstudio-preview img { max-width:100%; max-height:100%; object-fit:contain; display:none; }
+.lutstudio-preview-empty { color:#666; font-size:11.5px; line-height:1.7; text-align:center; padding:24px; }
+.lutstudio-preview-foot { display:flex; align-items:center; justify-content:space-between; gap:12px;
+                          margin-top:8px; flex-shrink:0; }
+.lutstudio-status { color:#8e8e93; font-size:10.5px; line-height:1.45; min-width:0; }
+.lutstudio-status.err { color:#ff9f9f; }
+.lutstudio-status.ok { color:#9fff9f; }
+.lutstudio-compare { padding:6px 10px; font-size:10.5px; flex-shrink:0; }
+.lutstudio-compare:disabled { opacity:.4; cursor:default; }
+.lutstudio-point { display:flex; flex-direction:column; gap:8px; margin-top:9px; padding:9px 10px;
+                  background:#1c1c1e; border:1px solid #333; border-radius:10px; flex-shrink:0; }
+.lutstudio-point-main { display:flex; align-items:center; gap:10px; min-width:0; }
+.lutstudio-point-swatch { width:38px; height:38px; border-radius:8px; border:1px solid #555; flex-shrink:0; }
+.lutstudio-point-info { flex:1; min-width:0; }
+.lutstudio-point-title { color:#f5f5f7; font-size:10px; line-height:1.35; white-space:nowrap; overflow:hidden;
+                        text-overflow:ellipsis; }
+.lutstudio-point-sub { color:#8e8e93; font-size:9.5px; line-height:1.4; margin-top:2px; }
+.lutstudio-color { width:34px; height:34px; padding:0; border:1px solid #555; background:none; cursor:pointer;
+                   flex-shrink:0; border-radius:6px; }
+.lutstudio-point-reset { flex-shrink:0; padding:5px 8px; border-radius:6px; border:1px solid #3a3a3c;
+                         background:#2c2c2e; color:#b0b0b6; font-size:9.5px; cursor:pointer; }
+.lutstudio-point-reset:hover { background:#3a3a3c; color:#fff; }
+.lutstudio-rgb { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:9px; }
+.lutstudio-rgb-row { display:flex; align-items:center; gap:6px; min-width:0; }
+.lutstudio-rgb-row span { width:10px; flex-shrink:0; color:#8e8e93; font-size:9.5px; }
+.lutstudio-rgb-row b { width:24px; flex-shrink:0; text-align:right; color:#f5f5f7; font-size:9.5px;
+                       font-weight:500; font-variant-numeric:tabular-nums; }
+body.skin-light .lutstudio-left { border-color:#dcdce2; }
+body.skin-light .lutstudio-label { color:#6e6e73; }
+body.skin-light .lutstudio-label span:last-child { color:#8e8e93; }
+body.skin-light .lutstudio-select, body.skin-light .lutstudio-name { background:#fff; color:#1d1d1f; border-color:#d1d1d6; }
+body.skin-light .lutstudio-sep { background:#dcdce2; }
+body.skin-light .lutstudio-slice-btn, body.skin-light .lutstudio-point-reset { background:#f4f4f7; color:#1d1d1f; border-color:#d1d1d6; }
+body.skin-light .lutstudio-slice-btn:hover, body.skin-light .lutstudio-point-reset:hover { background:#e8e8ed; }
+body.skin-light .lutstudio-slice-row input[type=range],
+body.skin-light .lutstudio-adj-row input[type=range],
+body.skin-light .lutstudio-rgb-row input[type=range] { background:#c7c7cc !important; border:0 !important;
+                 padding:0 !important; box-shadow:none !important; }
+body.skin-light .lutstudio-slice-row input[type=range]::-webkit-slider-thumb,
+body.skin-light .lutstudio-adj-row input[type=range]::-webkit-slider-thumb,
+body.skin-light .lutstudio-rgb-row input[type=range]::-webkit-slider-thumb { background:#fff; border:0.5px solid #c7c7cc; box-shadow:0 1px 3px rgba(0,0,0,.2); }
+body.skin-light .lutstudio-layer-badge, body.skin-light .lutstudio-point-title,
+body.skin-light .lutstudio-rgb-row b { color:#1d1d1f; }
+body.skin-light .lutstudio-grid-wrap { background:#f2f2f7; border-color:#d1d1d6; }
+body.skin-light .lutstudio-grid-empty, body.skin-light .lutstudio-grid-hint,
+body.skin-light .lutstudio-layer-reset { color:#6e6e73; }
+body.skin-light .lutstudio-layer-reset { border-color:#d1d1d6; }
+body.skin-light .lutstudio-layer-reset:hover { background:#e8e8ed; color:#1d1d1f; }
+body.skin-light .lutstudio-layer-fill { color:#8a5200; border-color:#e0c08a; }
+body.skin-light .lutstudio-layer-fill:hover { background:#fff4e0; color:#6b3f00; }
+body.skin-light .lutstudio-layer-adjust { color:#0055aa; border-color:#9fc4e8; }
+body.skin-light .lutstudio-layer-adjust:hover { background:#e8f2fb; color:#003f7f; }
+body.skin-light .lutstudio-layer-adjust.active { background:#e8f2fb; color:#003f7f; border-color:#79add8; }
+body.skin-light .lutstudio-layer-adj { background:#fff; border-color:#dcdce2; }
+body.skin-light .lutstudio-adj-head { color:#1d1d1f; }
+body.skin-light .lutstudio-adj-head span:last-child { color:#8e8e93; }
+body.skin-light .lutstudio-adj-row span { color:#6e6e73; }
+body.skin-light .lutstudio-adj-row b { color:#1d1d1f; }
+body.skin-light .lutstudio-point { background:#fff; border-color:#dcdce2; }
+body.skin-light .lutstudio-point-sub, body.skin-light .lutstudio-rgb-row span { color:#6e6e73; }
+body.skin-light .lutstudio-preview { background:#f2f2f7; border-color:#d1d1d6; }
+body.skin-light .lutstudio-preview-empty { color:#8e8e93; }
+body.skin-light .lutstudio-status { color:#6e6e73; }
+body.skin-light .lutstudio-tip { color:#8e8e93; }
+
+/* v2.86 LUT 编辑 / 制作并入 LUT 分类 + 右栏单列布局 */
+.lutstudio-inline-panel { width:100% !important; height:auto !important; max-height:none !important; border:0 !important;
+                          box-shadow:none !important; background:transparent !important; border-radius:0 !important; overflow:visible !important; }
+.lutstudio-inline-panel > .ailut-head { display:none !important; }
+.lutstudio-inline-status { margin:0 0 7px; }
+.lutstudio-open-link { margin-left:auto; margin-right:8px; color:#8bb8ff; font-size:10px; font-weight:400; white-space:nowrap; cursor:pointer; }
+.lutstudio-open-link:hover { color:#c7e2ff; }
+body.skin-light .lutstudio-open-link { color:#0055aa; }
+body.skin-light .lutstudio-open-link:hover { color:#003f7f; }
+.lutstudio-inline-plain { margin:0; border:0; border-radius:0; background:transparent; overflow:visible; }
+.lutstudio-inline-body { display:none; padding:0; border-top:0; }
+.lutstudio-inline-body.on { display:block; }
+.lutstudio-inline-plain .lutstudio-inline-body { padding:0; border-top:0; }
+.lutstudio-inline-panel .lutstudio-body { display:block; }
+.lutstudio-inline-panel .lutstudio-left, .lutstudio-inline-panel .lutstudio-right { padding:0; border:0; overflow:visible; }
+.lutstudio-inline-panel .lutstudio-right { padding-top:7px; }
+.lutstudio-inline-panel .lutstudio-live-note { margin:0 0 7px; padding:6px 7px; border:1px solid #34363b; border-radius:7px;
+  background:#202226; color:#8e96a2; font-size:9.5px; line-height:1.45; }
+.lutstudio-inline-panel .lutstudio-live-note b { color:#b9c9d9; font-weight:600; }
+body.skin-light .lutstudio-inline-panel .lutstudio-live-note { background:#f4f6f9; border-color:#d9e0e8; color:#6b7480; }
+body.skin-light .lutstudio-inline-panel .lutstudio-live-note b { color:#34495e; }
+.lutstudio-inline-panel .lutstudio-sticky-stack { position:sticky; top:var(--lutstudio-sticky-top,52px); z-index:5;
+  padding:4px 0 5px; background:#121214; border-bottom:1px solid #2b2b2e; box-shadow:0 8px 14px rgba(0,0,0,.32); }
+body.skin-light .lutstudio-inline-panel .lutstudio-sticky-stack { background:#f2f2f7; border-bottom-color:#d1d1d6;
+  box-shadow:0 8px 14px rgba(30,45,65,.12); }
+.lutstudio-inline-panel .lutstudio-sticky-stack .lutstudio-grid-wrap { position:static; background:transparent; box-shadow:none; }
+body.skin-light .lutstudio-inline-panel .lutstudio-sticky-stack .lutstudio-grid-wrap { background:transparent; box-shadow:none; }
+.lutstudio-inline-panel .lutstudio-field { margin-bottom:7px; }
+.lutstudio-inline-panel .lutstudio-sep { margin:3px 0 7px; }
+.lutstudio-inline-panel .lutstudio-grid-head { margin-top:0; }
+.lutstudio-inline-panel .lutstudio-grid-foot { margin-top:5px; }
+.lutstudio-inline-panel .lutstudio-layer-adj { margin-top:8px; }
+.lutstudio-inline-panel .lutstudio-actions { margin-top:10px; }
+.lutstudio-inline-panel .lutstudio-tip { margin-top:6px; font-size:9px; }
+.lutstudio-inline-panel .lutstudio-grid-hint { font-size:9px; }
+.lutstudio-inline-panel .lutstudio-layer-tools { margin-top:5px; }
+.lutstudio-inline-panel .lutstudio-layer-tools .lutstudio-layer-reset { padding:5px 2px; font-size:9px; }
+body.lut-edit-mode #histSection { display:none; }
+
+.lutstudio-adj-scope { display:flex; gap:4px; margin:0 0 6px; }
+.lutstudio-adj-scope button { flex:1; border:1px solid #3a3a3c; background:#262628; color:#8e8e93; border-radius:6px;
+                              padding:4px 3px; font-size:9px; cursor:pointer; white-space:nowrap; }
+.lutstudio-adj-scope button:hover { color:#f5f5f7; border-color:#555; }
+.lutstudio-adj-scope button.on { background:#17345a; border-color:#4f8ed6; color:#d7e9ff; }
+.lutstudio-adj-tabs { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:3px; margin:5px 0 6px; }
+.lutstudio-adj-tab { border:1px solid #3a3a3c; background:#262628; color:#8e8e93; border-radius:6px; padding:4px 2px;
+                     font-size:9px; cursor:pointer; white-space:nowrap; }
+.lutstudio-adj-tab:hover { color:#f5f5f7; }
+.lutstudio-adj-tab.on { background:#f5f5f7; color:#1d1d1f; border-color:#f5f5f7; font-weight:600; }
+.lutstudio-adj-pane { display:none; }
+.lutstudio-adj-pane.on { display:block; }
+.lutstudio-adj-body { max-height:248px; overflow-y:auto; padding-right:2px; }
+.lutstudio-adj-group-title { color:#77777d; font-size:8.5px; letter-spacing:.45px; margin:5px 0 2px; text-transform:uppercase; }
+.lutstudio-adj-row span { width:46px; }
+.lutstudio-adj-row b { width:26px; }
+.lutstudio-adj-note { color:#77777d; font-size:8.5px; line-height:1.45; margin:5px 0 1px; }
+.lutstudio-adj-reset-row { display:flex; justify-content:flex-end; gap:5px; margin-top:5px; }
+.lutstudio-adj-reset-row button { border:1px solid #3a3a3c; background:#262628; color:#8e8e93; border-radius:5px;
+                                  padding:3px 6px; font-size:9px; cursor:pointer; }
+.lutstudio-adj-reset-row button:hover { color:#f5f5f7; }
+.lutstudio-curve-tabs { display:flex; gap:3px; margin-bottom:4px; }
+.lutstudio-curve-tabs button { flex:1; border:1px solid #3a3a3c; background:#262628; color:#8e8e93; border-radius:5px;
+                               padding:3px 2px; font-size:9px; cursor:pointer; }
+.lutstudio-curve-tabs button.on { background:#f5f5f7; color:#1d1d1f; border-color:#f5f5f7; font-weight:600; }
+.lutstudio-curve-wrap { position:relative; width:100%; height:112px; background:#111; border:1px solid #3a3a3c;
+                        border-radius:7px; overflow:hidden; touch-action:none; }
+.lutstudio-curve-wrap canvas { width:100%; height:100%; display:block; cursor:crosshair; }
+.lutstudio-curve-tip { color:#77777d; font-size:8.5px; line-height:1.45; margin-top:4px; }
+body.skin-light .lutstudio-inline { background:#f4f4f7; border-color:#d1d1d6; }
+body.skin-light .lutstudio-inline-head { color:#1d1d1f; }
+body.skin-light .lutstudio-inline-head:hover { background:#ececef; }
+body.skin-light .lutstudio-inline-head small, body.skin-light .lutstudio-inline-arrow { color:#6e6e73; }
+body.skin-light .lutstudio-inline-body { border-color:#dcdce2; }
+body.skin-light .lutstudio-adj-scope button, body.skin-light .lutstudio-adj-tab,
+body.skin-light .lutstudio-adj-reset-row button, body.skin-light .lutstudio-curve-tabs button { background:#fff; border-color:#d1d1d6; color:#6e6e73; }
+body.skin-light .lutstudio-adj-scope button.on { background:#e8f2fb; border-color:#79add8; color:#003f7f; }
+body.skin-light .lutstudio-adj-tab.on, body.skin-light .lutstudio-curve-tabs button.on { background:#1d1d1f; color:#fff; border-color:#1d1d1f; }
+body.skin-light .lutstudio-curve-wrap { background:#fff; border-color:#d1d1d6; }
+body.skin-light .lutstudio-curve-tip, body.skin-light .lutstudio-adj-note,
+body.skin-light .lutstudio-adj-group-title { color:#8e8e93; }
+body.skin-light .lutstudio-inline-panel .lutstudio-preview { background:#f2f2f7; border-color:#d1d1d6; }
+@media (max-width: 900px) {
+  .lutstudio-body { grid-template-columns:1fr; overflow-y:auto; }
+  .lutstudio-left { border-right:0; border-bottom:1px solid #303032; }
+  body.skin-light .lutstudio-left { border-color:#dcdce2; }
+}
+
 /* ===== 照片去重 ===== */
 .dup-path { font-size:10px; color:#888; margin:0 0 6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .dup-bar { height:5px; background:#1f1f1f; border-radius:3px; overflow:hidden; margin:8px 0 4px; }
@@ -1013,9 +1241,6 @@ window.addEventListener('mouseup', function(e) {
           <button class="mini-btn" style="flex:1" onclick="post('importlut')">导入自定义 LUT</button>
           <button class="mini-btn" style="flex:1" onclick="post('openlutdir')">打开 LUT 文件夹</button>
         </div>
-        <div class="row-line" style="padding:0 12px 6px">
-          <button class="mini-btn" style="flex:1" onclick="post('reflutdialog')">参考图→LUT</button>
-        </div>
         <div class="lut-tree" id="lutTree"></div>
       </div>
     </div>
@@ -1114,6 +1339,16 @@ window.addEventListener('mouseup', function(e) {
         <div class="fx-row">
           <div class="fx-thumb" onclick="showFx('lut')" title="LUT 套用前后"><img src="assets/previews/fx_lut.jpg" alt="LUT"><span>LUT 套用</span></div>
           <div class="fx-thumb" onclick="showFx('film')" title="胶片颗粒/漏光/halation"><img src="assets/previews/fx_film.jpg" alt="胶片"><span>胶片质感</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="right-section" id="lutStudioSection">
+      <div class="section-header"><span>LUT 编辑 / 制作</span><span class="lutstudio-open-link" id="lutStudioToggleBtn" onclick="event.stopPropagation();lutStudioInlineToggle()" title="打开或收起 LUT 编辑台">打开编辑台</span><span class="arrow">▼</span></div>
+      <div class="section-body">
+        <div class="lutstudio-inline-status" id="lutStudioStatus">33³ 色卡 · 33 个 B 层 · 主预览实时更新</div>
+        <div class="lutstudio-inline lutstudio-inline-plain" id="lutStudioInline">
+          <div class="lutstudio-inline-body" id="lutStudioInlineBody"></div>
         </div>
       </div>
     </div>
@@ -1841,6 +2076,171 @@ window.addEventListener('mouseup', function(e) {
         </div>
         <div class="ailut-empty" id="aiLutEmpty">选择一种方式后点生成<br>自动匹配给 8 个方向，参考图 / 文字各 3 个可预览、套用、保存的标准 .cube</div>
         <div class="ailut-cards" id="aiLutCards" style="display:none"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="ailut-overlay" id="lutStudioModal" onclick="closeLutStudio(event)">
+  <div class="ailut-panel lutstudio-panel" onclick="event.stopPropagation()">
+    <div class="ailut-head">
+      <div>
+        <div class="ailut-title">33³ 色卡 LUT 编辑器</div>
+        <div class="ailut-sub">直接编辑标准 33×33 色卡：切换 B 层，点色块改输出 RGB，保存为 33³ .cube</div>
+      </div>
+      <button class="ailut-close" onclick="closeLutStudio()" title="关闭">✕</button>
+    </div>
+    <div class="lutstudio-body">
+      <div class="lutstudio-left">
+        <div class="lutstudio-field">
+          <div class="lutstudio-label"><span>基础 LUT</span><span id="lutStudioBaseHint">空白 / 恒等</span></div>
+          <select id="lutStudioBase" class="lutstudio-select" onchange="lutStudioBaseChange()"></select>
+        </div>
+        <div class="lutstudio-field">
+          <div class="lutstudio-label"><span>保存名称</span><span>保存到「我的-LUT」</span></div>
+          <input id="lutStudioName" class="lutstudio-name" maxlength="60" placeholder="例如：暖调胶片_01">
+        </div>
+        <div class="lutstudio-sep"></div>
+        <div class="lutstudio-sticky-stack" id="lutStudioStickyStack">
+          <div class="lutstudio-field" style="margin-bottom:4px">
+            <div class="lutstudio-label"><span>蓝色层 B</span><span id="lutStudioSliceV">16 / 32</span></div>
+            <div class="lutstudio-slice-row">
+              <button type="button" class="lutstudio-slice-btn" onclick="lutStudioStepSlice(-1)" title="上一蓝色层">‹</button>
+              <input type="range" id="lutStudioSlice" min="0" max="32" step="1" value="16"
+                     oninput="lutStudioSliceInput(this.value)">
+              <button type="button" class="lutstudio-slice-btn" onclick="lutStudioStepSlice(1)" title="下一蓝色层">›</button>
+            </div>
+          </div>
+          <div class="lutstudio-grid-head"><span class="r">R →</span><span>33 × 33 色卡 · G ↓</span></div>
+          <div class="lutstudio-grid-wrap" id="lutStudioGridWrap">
+            <div class="lutstudio-grid" id="lutStudioGrid" tabindex="0" onkeydown="lutStudioGridKey(event)"></div>
+            <div class="lutstudio-grid-empty" id="lutStudioGridEmpty">正在载入 33³ 色卡…</div>
+          </div>
+          <div class="lutstudio-grid-foot">
+            <div class="lutstudio-grid-hint" id="lutStudioGridHint">点色块编辑该点；向下滚动时色卡固定</div>
+          </div>
+        </div>
+        <div class="lutstudio-layer-tools">
+          <button type="button" class="lutstudio-layer-reset lutstudio-layer-adjust" id="lutStudioLayerAdjBtn" onclick="lutStudioLayerAdjustToggle()" title="按曝光/对比度/轴心、RGB、Lift/Gamma/Gain、曲线与 HSL 调整当前 B 层或全色卡">整层调整</button>
+          <button type="button" class="lutstudio-layer-reset lutstudio-layer-fill" onclick="lutStudioFillLayer()" title="把当前颜色填充到本层全部 33×33 个格点">整层填充</button>
+          <button type="button" class="lutstudio-layer-reset" onclick="lutStudioResetLayer()">整层还原</button>
+        </div>
+        <div class="lutstudio-actions">
+          <button class="ailut-btn" onclick="lutStudioResetAll()">还原全部</button>
+          <button class="ailut-btn primary" id="lutStudioSaveBtn" onclick="lutStudioSave()">保存并套用</button>
+        </div>
+      </div>
+      <div class="lutstudio-right">
+        <div class="lutstudio-live-note">调整参数时，左侧主预览会实时更新；用顶部 <b>◧</b> 可对比原图。</div>
+        <div class="lutstudio-layer-adj" id="lutStudioLayerAdj">
+          <div class="lutstudio-adj-head"><span id="lutStudioAdjTitle">整层调整 · B 16</span><span id="lutStudioAdjScopeHint">当前层 1,089 点</span></div>
+          <div class="lutstudio-adj-scope">
+            <button type="button" id="lutStudioAdjScopeLayer" class="on" onclick="lutStudioAdjScopeSet('layer')">当前 B 层</button>
+            <button type="button" id="lutStudioAdjScopeAll" onclick="lutStudioAdjScopeSet('all')">全色卡 35,937 点</button>
+          </div>
+          <div class="lutstudio-adj-tabs">
+            <button type="button" class="lutstudio-adj-tab on" data-adjtab="basic" onclick="lutStudioAdjTab('basic')">基础</button>
+            <button type="button" class="lutstudio-adj-tab" data-adjtab="rgb" onclick="lutStudioAdjTab('rgb')">RGB</button>
+            <button type="button" class="lutstudio-adj-tab" data-adjtab="lgg" title="Lift / Gamma / Gain" onclick="lutStudioAdjTab('lgg')">LGG</button>
+            <button type="button" class="lutstudio-adj-tab" data-adjtab="curve" onclick="lutStudioAdjTab('curve')">曲线</button>
+            <button type="button" class="lutstudio-adj-tab" data-adjtab="hsl" title="色相 / 饱和度 / 明度" onclick="lutStudioAdjTab('hsl')">HSL</button>
+          </div>
+          <div class="lutstudio-adj-body">
+            <div class="lutstudio-adj-pane on" data-adjp="basic">
+              <div class="lutstudio-adj-group-title">影调 / 白平衡</div>
+              <div class="lutstudio-adj-row"><span>亮度</span><input type="range" id="lutStudioAdjBrightness" min="-100" max="100" value="0" oninput="lutStudioLayerAdjustInput()"><b id="lutStudioAdjBrightnessV">0</b></div>
+              <div class="lutstudio-adj-row"><span>曝光</span><input type="range" id="lutStudioAdjExposure" min="-100" max="100" value="0" oninput="lutStudioLayerAdjustInput()"><b id="lutStudioAdjExposureV">0</b></div>
+              <div class="lutstudio-adj-row"><span>对比度</span><input type="range" id="lutStudioAdjContrast" min="-100" max="100" value="0" oninput="lutStudioLayerAdjustInput()"><b id="lutStudioAdjContrastV">0</b></div>
+              <div class="lutstudio-adj-row"><span>轴心</span><input type="range" id="lutStudioAdjPivot" min="0" max="100" value="50" oninput="lutStudioLayerAdjustInput()"><b id="lutStudioAdjPivotV">50</b></div>
+              <div class="lutstudio-adj-row"><span>饱和度</span><input type="range" id="lutStudioAdjSaturation" min="-100" max="100" value="0" oninput="lutStudioLayerAdjustInput()"><b id="lutStudioAdjSaturationV">0</b></div>
+              <div class="lutstudio-adj-row"><span>色温</span><input type="range" id="lutStudioAdjTemperature" min="-100" max="100" value="0" oninput="lutStudioLayerAdjustInput()"><b id="lutStudioAdjTemperatureV">0</b></div>
+              <div class="lutstudio-adj-row"><span>色调</span><input type="range" id="lutStudioAdjTint" min="-100" max="100" value="0" oninput="lutStudioLayerAdjustInput()"><b id="lutStudioAdjTintV">0</b></div>
+              <div class="lutstudio-adj-note">曝光按 ±2 档计算；对比度围绕轴心（默认 50 即中性灰）展开。色温偏暖加红减蓝，色调偏洋红加红蓝减绿。</div>
+            </div>
+            <div class="lutstudio-adj-pane" data-adjp="rgb">
+              <div class="lutstudio-adj-group-title">RGB 增益 · 1.0 为不变</div>
+              <div class="lutstudio-adj-row"><span>R 增益</span><input type="range" id="lutStudioAdjGainR" min="-100" max="100" value="0" oninput="lutStudioLayerAdjustInput()"><b id="lutStudioAdjGainRV">0</b></div>
+              <div class="lutstudio-adj-row"><span>G 增益</span><input type="range" id="lutStudioAdjGainG" min="-100" max="100" value="0" oninput="lutStudioLayerAdjustInput()"><b id="lutStudioAdjGainGV">0</b></div>
+              <div class="lutstudio-adj-row"><span>B 增益</span><input type="range" id="lutStudioAdjGainB" min="-100" max="100" value="0" oninput="lutStudioLayerAdjustInput()"><b id="lutStudioAdjGainBV">0</b></div>
+              <div class="lutstudio-adj-group-title">RGB 偏移 · 0–255 刻度</div>
+              <div class="lutstudio-adj-row"><span>R 偏移</span><input type="range" id="lutStudioAdjOffsetR" min="-50" max="50" value="0" oninput="lutStudioLayerAdjustInput()"><b id="lutStudioAdjOffsetRV">0</b></div>
+              <div class="lutstudio-adj-row"><span>G 偏移</span><input type="range" id="lutStudioAdjOffsetG" min="-50" max="50" value="0" oninput="lutStudioLayerAdjustInput()"><b id="lutStudioAdjOffsetGV">0</b></div>
+              <div class="lutstudio-adj-row"><span>B 偏移</span><input type="range" id="lutStudioAdjOffsetB" min="-50" max="50" value="0" oninput="lutStudioLayerAdjustInput()"><b id="lutStudioAdjOffsetBV">0</b></div>
+              <div class="lutstudio-adj-note">增益改变该通道亮部比例，偏移统一抬升/压低该通道，适合做白平衡和阴影色偏。</div>
+            </div>
+            <div class="lutstudio-adj-pane" data-adjp="lgg">
+              <div class="lutstudio-adj-group-title">阴影 Lift</div>
+              <div class="lutstudio-adj-row"><span>Lift R</span><input type="range" id="lutStudioAdjLiftR" min="-100" max="100" value="0" oninput="lutStudioLayerAdjustInput()"><b id="lutStudioAdjLiftRV">0</b></div>
+              <div class="lutstudio-adj-row"><span>Lift G</span><input type="range" id="lutStudioAdjLiftG" min="-100" max="100" value="0" oninput="lutStudioLayerAdjustInput()"><b id="lutStudioAdjLiftGV">0</b></div>
+              <div class="lutstudio-adj-row"><span>Lift B</span><input type="range" id="lutStudioAdjLiftB" min="-100" max="100" value="0" oninput="lutStudioLayerAdjustInput()"><b id="lutStudioAdjLiftBV">0</b></div>
+              <div class="lutstudio-adj-group-title">中间调 Gamma</div>
+              <div class="lutstudio-adj-row"><span>Gamma R</span><input type="range" id="lutStudioAdjGammaR" min="-100" max="100" value="0" oninput="lutStudioLayerAdjustInput()"><b id="lutStudioAdjGammaRV">0</b></div>
+              <div class="lutstudio-adj-row"><span>Gamma G</span><input type="range" id="lutStudioAdjGammaG" min="-100" max="100" value="0" oninput="lutStudioLayerAdjustInput()"><b id="lutStudioAdjGammaGV">0</b></div>
+              <div class="lutstudio-adj-row"><span>Gamma B</span><input type="range" id="lutStudioAdjGammaB" min="-100" max="100" value="0" oninput="lutStudioLayerAdjustInput()"><b id="lutStudioAdjGammaBV">0</b></div>
+              <div class="lutstudio-adj-group-title">高光 Gain</div>
+              <div class="lutstudio-adj-row"><span>Gain R</span><input type="range" id="lutStudioAdjLggGainR" min="-100" max="100" value="0" oninput="lutStudioLayerAdjustInput()"><b id="lutStudioAdjLggGainRV">0</b></div>
+              <div class="lutstudio-adj-row"><span>Gain G</span><input type="range" id="lutStudioAdjLggGainG" min="-100" max="100" value="0" oninput="lutStudioLayerAdjustInput()"><b id="lutStudioAdjLggGainGV">0</b></div>
+              <div class="lutstudio-adj-row"><span>Gain B</span><input type="range" id="lutStudioAdjLggGainB" min="-100" max="100" value="0" oninput="lutStudioLayerAdjustInput()"><b id="lutStudioAdjLggGainBV">0</b></div>
+              <div class="lutstudio-adj-note">Lift 主要抬阴影，Gamma 改中间调，Gain 改高光；每项按 R/G/B 独立。</div>
+            </div>
+            <div class="lutstudio-adj-pane" data-adjp="curve">
+              <div class="lutstudio-curve-tabs">
+                <button type="button" class="on" data-curvech="m" onclick="lutStudioCurveChan('m')">RGB</button>
+                <button type="button" data-curvech="r" onclick="lutStudioCurveChan('r')">R</button>
+                <button type="button" data-curvech="g" onclick="lutStudioCurveChan('g')">G</button>
+                <button type="button" data-curvech="b" onclick="lutStudioCurveChan('b')">B</button>
+              </div>
+              <div class="lutstudio-curve-wrap"><canvas id="lutStudioCurveCanvas"></canvas></div>
+              <div class="lutstudio-adj-reset-row">
+                <button type="button" onclick="lutStudioCurveReset()">重置当前通道</button>
+                <button type="button" onclick="lutStudioCurveResetAll()">全部重置</button>
+              </div>
+              <div class="lutstudio-curve-tip">拖动 5 个控制点；双击控制点复位。主 RGB 曲线先于 R/G/B 单通道曲线应用。</div>
+            </div>
+            <div class="lutstudio-adj-pane" data-adjp="hsl">
+              <div class="lutstudio-adj-group-title">HSL 色相 / 饱和度 / 明度</div>
+              <div class="lutstudio-adj-row"><span>范围</span>
+                <select id="lutStudioAdjHslRange" onchange="lutStudioLayerAdjustInput()">
+                  <option value="all">全图</option>
+                  <option value="red">红</option>
+                  <option value="orange">橙</option>
+                  <option value="yellow">黄</option>
+                  <option value="green">绿</option>
+                  <option value="cyan">青</option>
+                  <option value="blue">蓝</option>
+                  <option value="purple">紫</option>
+                  <option value="magenta">洋红</option>
+                </select>
+                <b></b>
+              </div>
+              <div class="lutstudio-adj-row"><span>色相</span><input type="range" id="lutStudioAdjHslHue" min="-180" max="180" value="0" oninput="lutStudioLayerAdjustInput()"><b id="lutStudioAdjHslHueV">0</b></div>
+              <div class="lutstudio-adj-row"><span>饱和度</span><input type="range" id="lutStudioAdjHslSat" min="-100" max="100" value="0" oninput="lutStudioLayerAdjustInput()"><b id="lutStudioAdjHslSatV">0</b></div>
+              <div class="lutstudio-adj-row"><span>明度</span><input type="range" id="lutStudioAdjHslLight" min="-100" max="100" value="0" oninput="lutStudioLayerAdjustInput()"><b id="lutStudioAdjHslLightV">0</b></div>
+              <div class="lutstudio-adj-note">按所选颜色范围做加权，避免硬边；全图范围作用于所有颜色，灰色在彩色范围下基本不受影响。</div>
+            </div>
+          </div>
+          <div class="lutstudio-adj-actions">
+            <button class="ailut-btn" onclick="lutStudioLayerAdjustCancel()">取消</button>
+            <button class="ailut-btn primary" onclick="lutStudioLayerAdjustApply()">应用</button>
+          </div>
+        </div>
+        <div class="lutstudio-point" id="lutStudioPoint">
+          <div class="lutstudio-point-main">
+            <div class="lutstudio-point-swatch" id="lutStudioPointSwatch"></div>
+            <div class="lutstudio-point-info">
+              <div class="lutstudio-point-title" id="lutStudioPointTitle">未选择色卡点</div>
+              <div class="lutstudio-point-sub" id="lutStudioPointSub">点击左侧任意色块开始编辑</div>
+            </div>
+            <input type="color" id="lutStudioPointColor" class="lutstudio-color" value="#808080"
+                   oninput="lutStudioPointColorInput(this.value)" title="选择输出颜色">
+            <button type="button" class="lutstudio-point-reset" onclick="lutStudioResetPoint()">还原此点</button>
+          </div>
+          <div class="lutstudio-rgb">
+            <div class="lutstudio-rgb-row"><span>R</span><input type="range" id="lutStudioPointR" min="0" max="255" step="1" value="128" oninput="lutStudioPointRgbInput('r',this.value)"><b id="lutStudioPointRV">128</b></div>
+            <div class="lutstudio-rgb-row"><span>G</span><input type="range" id="lutStudioPointG" min="0" max="255" step="1" value="128" oninput="lutStudioPointRgbInput('g',this.value)"><b id="lutStudioPointGV">128</b></div>
+            <div class="lutstudio-rgb-row"><span>B</span><input type="range" id="lutStudioPointB" min="0" max="255" step="1" value="128" oninput="lutStudioPointRgbInput('b',this.value)"><b id="lutStudioPointBV">128</b></div>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -3069,6 +3469,1043 @@ window.aiLutHandle = function(m){
   }
 };
 
+// ===== v2.81 33³ 色卡 LUT 编辑器 =====
+var _lutStudioN = 33;
+var _lutStudioSeq = 0;
+var _lutStudioTimer = null;
+var _lutStudioSavedAt = 0;
+var _lutStudioOrigSrc = '';
+var _lutStudioPreviewSrc = '';
+var _lutStudioAutoName = '';
+var _lutStudioPrevName = '';
+var _lutStudioBaseGrid = null;
+var _lutStudioGrid = null;
+var _lutStudioGridReady = false;
+var _lutStudioGridCells = null;
+var _lutStudioSlice = 16;
+var _lutStudioSelR = 16;
+var _lutStudioSelG = 16;
+var _lutStudioBaseSpec = '';
+var _lutStudioLayerAdjOpen = false;
+var _lutStudioLayerAdjBase = null;
+var _lutStudioLayerAdjSlice = 16;
+var _lutStudioInlineOpen = false;
+var _lutStudioLayerAdjScope = 'layer';
+var _lutStudioLayerAdjTab = 'basic';
+var _lutStudioLayerAdjCurveChan = 'm';
+var _lutStudioLayerAdjCurveDrag = -1;
+var _lutStudioLayerAdjCurves = {
+  m: [0, 25, 50, 75, 100],
+  r: [0, 25, 50, 75, 100],
+  g: [0, 25, 50, 75, 100],
+  b: [0, 25, 50, 75, 100]
+};
+var _lutStudioCurveInitDone = false;
+
+function lutStudioCurFile(){
+  try { return aiLutCurFile(); } catch(e) { return null; }
+}
+function lutStudioPickPreview(){
+  var pv = null, fallback = null;
+  var pvs = document.querySelectorAll('#preview img');
+  for (var i = 0; i < pvs.length; i++) {
+    var z = pvs[i];
+    if (z.id === 'wipeImg' || !z.src) continue;
+    if (!fallback) fallback = z;
+    if (z.naturalWidth > 0) { pv = z; break; }
+  }
+  return pv || fallback;
+}
+function lutStudioSetStatus(msg, cls){
+  var el = document.getElementById('lutStudioStatus');
+  if (!el) return;
+  el.textContent = msg || '';
+  el.className = 'lutstudio-status lutstudio-inline-status' + (cls ? ' ' + cls : '');
+}
+function lutStudioUpdateStickyTop(){
+  var groups = document.getElementById('edxGroups');
+  var h = groups ? Math.ceil(groups.getBoundingClientRect().height) : 44;
+  document.documentElement.style.setProperty('--lutstudio-sticky-top', (h + 8) + 'px');
+}
+window.addEventListener('resize', function(){ setTimeout(lutStudioUpdateStickyTop, 60); });
+function lutStudioSetBaseHint(base){
+  var el = document.getElementById('lutStudioBaseHint');
+  if (!el) return;
+  if (!base) { el.textContent = '空白 / 恒等'; return; }
+  var parts = String(base).split('|');
+  el.textContent = (parts.length > 1 ? parts[0] + ' · ' : '') + (parts[parts.length - 1] || '');
+}
+function lutStudioSetSaveEnabled(on){
+  var btn = document.getElementById('lutStudioSaveBtn');
+  if (btn) btn.disabled = !on;
+}
+function lutStudioPopulateBase(){
+  var sel = document.getElementById('lutStudioBase');
+  if (!sel) return '';
+  sel.innerHTML = '';
+  var blank = document.createElement('option');
+  blank.value = ''; blank.textContent = '空白（恒等 LUT）';
+  sel.appendChild(blank);
+  var groups = window._allLutGroups || [];
+  for (var gi = 0; gi < groups.length; gi++) {
+    var g = groups[gi] || {};
+    var items = g.items || [];
+    if (!items.length) continue;
+    var og = document.createElement('optgroup');
+    og.label = g.group || '未分组';
+    for (var ii = 0; ii < items.length; ii++) {
+      var o = document.createElement('option');
+      o.value = (g.group || '') + '|' + items[ii];
+      o.textContent = items[ii];
+      og.appendChild(o);
+    }
+    sel.appendChild(og);
+  }
+  var want = '';
+  var cur = document.querySelector('.lut-item.sel');
+  if (cur && cur.dataset && cur.dataset.group && cur.dataset.name) {
+    want = cur.dataset.group + '|' + cur.dataset.name;
+  }
+  if (!want && window._edx && window._edx.lut) {
+    var p = String(window._edx.lut || '');
+    var bn = p.split(/[\\/]/).pop().replace(/\.(cube|3dl|lut)$/i, '');
+    for (var gj = 0; gj < groups.length && !want; gj++) {
+      var gg = groups[gj] || {};
+      var its = gg.items || [];
+      for (var jj = 0; jj < its.length; jj++) {
+        if (String(its[jj]) === bn) { want = (gg.group || '') + '|' + its[jj]; break; }
+      }
+    }
+  }
+  if (want) {
+    sel.value = want;
+    if (sel.value !== want) want = '';
+  }
+  return want;
+}
+
+function lutStudioIdx(r, g, b){ return ((b * _lutStudioN + g) * _lutStudioN + r) * 3; }
+function lutStudioByte(v){ v = Math.round(Number(v) || 0); return v < 0 ? 0 : (v > 255 ? 255 : v); }
+function lutStudioHex(r, g, b){
+  function h(v){ var s = lutStudioByte(v).toString(16).toUpperCase(); return s.length < 2 ? '0' + s : s; }
+  return '#' + h(r) + h(g) + h(b);
+}
+function lutStudioPct(i){ return Math.round(Number(i || 0) * 100 / (_lutStudioN - 1)) + '%'; }
+function lutStudioRgb(r, g, b){
+  if (!_lutStudioGrid) return [0, 0, 0];
+  var i = lutStudioIdx(r, g, b);
+  return [_lutStudioGrid[i], _lutStudioGrid[i + 1], _lutStudioGrid[i + 2]];
+}
+function lutStudioB64ToBytes(s){
+  try {
+    var bin = atob(String(s || ''));
+    var out = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  } catch (e) { return null; }
+}
+function lutStudioBytesToB64(u8){
+  var bin = '', step = 32768;
+  for (var i = 0; i < u8.length; i += step)
+    bin += String.fromCharCode.apply(null, u8.subarray(i, Math.min(u8.length, i + step)));
+  return btoa(bin);
+}
+
+function lutStudioBuildGridDom(){
+  var grid = document.getElementById('lutStudioGrid');
+  if (!grid) return;
+  if (_lutStudioGridCells && _lutStudioGridCells.length === _lutStudioN * _lutStudioN) return;
+  var frag = document.createDocumentFragment();
+  _lutStudioGridCells = [];
+  for (var g = 0; g < _lutStudioN; g++) {
+    for (var r = 0; r < _lutStudioN; r++) {
+      (function(rr, gg){
+        var cell = document.createElement('div');
+        cell.className = 'lutstudio-cell';
+        cell.dataset.r = rr;
+        cell.dataset.g = gg;
+        cell.addEventListener('click', function(){ lutStudioSelectPoint(rr, gg); });
+        frag.appendChild(cell);
+        _lutStudioGridCells[gg * _lutStudioN + rr] = cell;
+      })(r, g);
+    }
+  }
+  grid.innerHTML = '';
+  grid.appendChild(frag);
+}
+function lutStudioUpdateCell(r, g){
+  if (!_lutStudioGridCells || !_lutStudioGrid) return;
+  var cell = _lutStudioGridCells[g * _lutStudioN + r];
+  if (!cell) return;
+  var rgb = lutStudioRgb(r, g, _lutStudioSlice);
+  var hex = lutStudioHex(rgb[0], rgb[1], rgb[2]);
+  cell.style.background = hex;
+  cell.title = '输入 R' + r + ' G' + g + ' B' + _lutStudioSlice + ' · 输出 ' + hex;
+  cell.classList.toggle('sel', r === _lutStudioSelR && g === _lutStudioSelG);
+}
+function lutStudioRenderGrid(){
+  lutStudioBuildGridDom();
+  var grid = document.getElementById('lutStudioGrid');
+  var empty = document.getElementById('lutStudioGridEmpty');
+  if (!_lutStudioGridReady || !_lutStudioGrid) {
+    if (empty) { empty.style.display = 'flex'; empty.textContent = '正在载入 33³ 色卡…'; }
+    if (grid) grid.style.opacity = '.18';
+    return;
+  }
+  if (empty) empty.style.display = 'none';
+  if (grid) grid.style.opacity = '1';
+  for (var g = 0; g < _lutStudioN; g++)
+    for (var r = 0; r < _lutStudioN; r++) lutStudioUpdateCell(r, g);
+}
+function lutStudioUpdatePointUI(){
+  var title = document.getElementById('lutStudioPointTitle');
+  var sub = document.getElementById('lutStudioPointSub');
+  var sw = document.getElementById('lutStudioPointSwatch');
+  var color = document.getElementById('lutStudioPointColor');
+  var rv = document.getElementById('lutStudioPointRV');
+  var gv = document.getElementById('lutStudioPointGV');
+  var bv = document.getElementById('lutStudioPointBV');
+  var rEl = document.getElementById('lutStudioPointR');
+  var gEl = document.getElementById('lutStudioPointG');
+  var bEl = document.getElementById('lutStudioPointB');
+  if (!_lutStudioGridReady || !_lutStudioGrid) {
+    if (title) title.textContent = '未选择色卡点';
+    if (sub) sub.textContent = '正在载入 33³ 色卡…';
+    return;
+  }
+  var rgb = lutStudioRgb(_lutStudioSelR, _lutStudioSelG, _lutStudioSlice);
+  var hex = lutStudioHex(rgb[0], rgb[1], rgb[2]);
+  if (title) title.textContent = 'R' + _lutStudioSelR + ' G' + _lutStudioSelG + ' B' + _lutStudioSlice;
+  if (sub) sub.textContent = '第 ' + (_lutStudioSlice + 1) + '/33 层 · ' + hex;
+  if (sw) sw.style.background = hex;
+  if (color) color.value = hex;
+  if (rEl) rEl.value = rgb[0];
+  if (gEl) gEl.value = rgb[1];
+  if (bEl) bEl.value = rgb[2];
+  if (rv) rv.textContent = rgb[0];
+  if (gv) gv.textContent = rgb[1];
+  if (bv) bv.textContent = rgb[2];
+}
+function lutStudioSelectPoint(r, g){
+  if (!_lutStudioGridReady) return;
+  _lutStudioSelR = Math.max(0, Math.min(_lutStudioN - 1, Number(r) || 0));
+  _lutStudioSelG = Math.max(0, Math.min(_lutStudioN - 1, Number(g) || 0));
+  lutStudioRenderGrid();
+  lutStudioUpdatePointUI();
+}
+function lutStudioWritePoint(r, g, vr, vg, vb, preview){
+  if (!_lutStudioGridReady || !_lutStudioGrid) return;
+  if (_lutStudioLayerAdjOpen) lutStudioLayerAdjustApply();
+  var idx = lutStudioIdx(r, g, _lutStudioSlice);
+  _lutStudioGrid[idx] = lutStudioByte(vr);
+  _lutStudioGrid[idx + 1] = lutStudioByte(vg);
+  _lutStudioGrid[idx + 2] = lutStudioByte(vb);
+  lutStudioUpdateCell(r, g);
+  lutStudioUpdatePointUI();
+  if (preview) lutStudioSchedulePreview();
+}
+function lutStudioPointRgbInput(channel, v){
+  if (!_lutStudioGridReady || !_lutStudioGrid) return;
+  var rgb = lutStudioRgb(_lutStudioSelR, _lutStudioSelG, _lutStudioSlice);
+  if (channel === 'r') rgb[0] = v;
+  else if (channel === 'g') rgb[1] = v;
+  else rgb[2] = v;
+  lutStudioWritePoint(_lutStudioSelR, _lutStudioSelG, rgb[0], rgb[1], rgb[2], true);
+}
+function lutStudioPointColorInput(hex){
+  var m = /^#?([0-9a-f]{6})$/i.exec(String(hex || ''));
+  if (!m) return;
+  var n = parseInt(m[1], 16);
+  lutStudioWritePoint(_lutStudioSelR, _lutStudioSelG, (n >> 16) & 255, (n >> 8) & 255, n & 255, true);
+}
+function lutStudioResetPoint(){
+  if (!_lutStudioGridReady || !_lutStudioBaseGrid) return;
+  if (_lutStudioLayerAdjOpen) lutStudioLayerAdjustCancel();
+  var idx = lutStudioIdx(_lutStudioSelR, _lutStudioSelG, _lutStudioSlice);
+  _lutStudioGrid[idx] = _lutStudioBaseGrid[idx];
+  _lutStudioGrid[idx + 1] = _lutStudioBaseGrid[idx + 1];
+  _lutStudioGrid[idx + 2] = _lutStudioBaseGrid[idx + 2];
+  lutStudioUpdateCell(_lutStudioSelR, _lutStudioSelG);
+  lutStudioUpdatePointUI();
+  lutStudioSetStatus('已还原此点', '');
+  lutStudioSchedulePreview();
+}
+function lutStudioResetLayer(){
+  if (!_lutStudioGridReady || !_lutStudioBaseGrid) return;
+  if (_lutStudioLayerAdjOpen) lutStudioLayerAdjustCancel();
+  for (var g = 0; g < _lutStudioN; g++) {
+    for (var r = 0; r < _lutStudioN; r++) {
+      var idx = lutStudioIdx(r, g, _lutStudioSlice);
+      _lutStudioGrid[idx] = _lutStudioBaseGrid[idx];
+      _lutStudioGrid[idx + 1] = _lutStudioBaseGrid[idx + 1];
+      _lutStudioGrid[idx + 2] = _lutStudioBaseGrid[idx + 2];
+    }
+  }
+  lutStudioRenderGrid();
+  lutStudioUpdatePointUI();
+  lutStudioSetStatus('已还原 B 层 ' + (_lutStudioSlice + 1) + '/33', '');
+  lutStudioSchedulePreview();
+}
+window.lutStudioFillLayer = function(){
+  if (!_lutStudioGridReady || !_lutStudioGrid) return;
+  if (_lutStudioLayerAdjOpen) lutStudioLayerAdjustApply();
+  var rgb = lutStudioRgb(_lutStudioSelR, _lutStudioSelG, _lutStudioSlice);
+  for (var g = 0; g < _lutStudioN; g++) {
+    for (var r = 0; r < _lutStudioN; r++) {
+      var idx = lutStudioIdx(r, g, _lutStudioSlice);
+      _lutStudioGrid[idx] = rgb[0];
+      _lutStudioGrid[idx + 1] = rgb[1];
+      _lutStudioGrid[idx + 2] = rgb[2];
+    }
+  }
+  lutStudioRenderGrid();
+  lutStudioUpdatePointUI();
+  lutStudioSetStatus('已用当前颜色填充 B 层 ' + (_lutStudioSlice + 1) + '/33 · 可点「整层还原」撤回', 'ok');
+  lutStudioSchedulePreview();
+};
+function lutStudioLayerAdjSliderValue(id){
+  var el = document.getElementById(id);
+  return el ? Number(el.value) || 0 : 0;
+}
+function lutStudioLayerAdjSliderIds(){
+  return ['Brightness','Exposure','Contrast','Pivot','Saturation','Temperature','Tint',
+          'GainR','GainG','GainB','OffsetR','OffsetG','OffsetB',
+          'LiftR','LiftG','LiftB','GammaR','GammaG','GammaB',
+          'LggGainR','LggGainG','LggGainB',
+          'HslHue','HslSat','HslLight'];
+}
+function lutStudioAdjScopeUI(){
+  var layerBtn = document.getElementById('lutStudioAdjScopeLayer');
+  var allBtn = document.getElementById('lutStudioAdjScopeAll');
+  var layerOn = _lutStudioLayerAdjScope !== 'all';
+  if (layerBtn) layerBtn.classList.toggle('on', layerOn);
+  if (allBtn) allBtn.classList.toggle('on', !layerOn);
+  var title = document.getElementById('lutStudioAdjTitle');
+  var hint = document.getElementById('lutStudioAdjScopeHint');
+  if (title) title.textContent = layerOn ? ('整层调整 · B ' + _lutStudioLayerAdjSlice) : '整层调整 · 全色卡';
+  if (hint) hint.textContent = layerOn ? '当前层 1,089 点' : '全部 35,937 点';
+}
+function lutStudioAdjTab(tab){
+  if (['basic','rgb','lgg','curve','hsl'].indexOf(tab) < 0) tab = 'basic';
+  _lutStudioLayerAdjTab = tab;
+  document.querySelectorAll('.lutstudio-adj-tab').forEach(function(b){
+    b.classList.toggle('on', b.dataset.adjtab === tab);
+  });
+  document.querySelectorAll('.lutstudio-adj-pane').forEach(function(p){
+    p.classList.toggle('on', p.dataset.adjp === tab);
+  });
+  if (tab === 'curve') {
+    lutStudioCurveInit();
+    lutStudioCurveDraw();
+  }
+}
+function lutStudioAdjScopeSet(scope){
+  scope = scope === 'all' ? 'all' : 'layer';
+  if (scope === _lutStudioLayerAdjScope) return;
+  var wasOpen = _lutStudioLayerAdjOpen;
+  if (wasOpen) lutStudioLayerAdjustCancel();
+  _lutStudioLayerAdjScope = scope;
+  lutStudioAdjScopeUI();
+  if (wasOpen) lutStudioLayerAdjustToggle();
+}
+function lutStudioLayerAdjPrepareBase(){
+  if (!_lutStudioGrid) return;
+  _lutStudioLayerAdjSlice = _lutStudioSlice;
+  if (_lutStudioLayerAdjScope === 'all') {
+    _lutStudioLayerAdjBase = new Uint8Array(_lutStudioGrid.length);
+    _lutStudioLayerAdjBase.set(_lutStudioGrid);
+  } else {
+    _lutStudioLayerAdjBase = new Uint8Array(_lutStudioN * _lutStudioN * 3);
+    for (var g = 0; g < _lutStudioN; g++) {
+      for (var r = 0; r < _lutStudioN; r++) {
+        var src = lutStudioIdx(r, g, _lutStudioLayerAdjSlice);
+        var dst = (g * _lutStudioN + r) * 3;
+        _lutStudioLayerAdjBase[dst] = _lutStudioGrid[src];
+        _lutStudioLayerAdjBase[dst + 1] = _lutStudioGrid[src + 1];
+        _lutStudioLayerAdjBase[dst + 2] = _lutStudioGrid[src + 2];
+      }
+    }
+  }
+}
+function lutStudioLayerAdjResetUI(){
+  lutStudioLayerAdjSliderIds().forEach(function(k){
+    var def = k === 'Pivot' ? 50 : 0;
+    var el = document.getElementById('lutStudioAdj' + k);
+    if (el) el.value = String(def);
+    var v = document.getElementById('lutStudioAdj' + k + 'V');
+    if (v) v.textContent = String(def);
+  });
+  var hslRange = document.getElementById('lutStudioAdjHslRange');
+  if (hslRange) hslRange.value = 'all';
+  _lutStudioLayerAdjCurves = {
+    m: [0, 25, 50, 75, 100],
+    r: [0, 25, 50, 75, 100],
+    g: [0, 25, 50, 75, 100],
+    b: [0, 25, 50, 75, 100]
+  };
+  _lutStudioLayerAdjCurveChan = 'm';
+  document.querySelectorAll('.lutstudio-curve-tabs button').forEach(function(b){
+    b.classList.toggle('on', b.dataset.curvech === 'm');
+  });
+  var panel = document.getElementById('lutStudioLayerAdj');
+  if (panel) panel.classList.remove('active');
+  var btn = document.getElementById('lutStudioLayerAdjBtn');
+  if (btn) btn.classList.remove('active');
+  lutStudioAdjTab('basic');
+  lutStudioAdjScopeUI();
+  lutStudioCurveDraw();
+}
+function lutStudioLayerAdjustReset(){
+  _lutStudioLayerAdjOpen = false;
+  _lutStudioLayerAdjBase = null;
+  lutStudioLayerAdjResetUI();
+}
+window.lutStudioLayerAdjustToggle = function(){
+  if (_lutStudioLayerAdjOpen) { lutStudioLayerAdjustCancel(); return; }
+  if (!_lutStudioGridReady || !_lutStudioGrid) return;
+  lutStudioLayerAdjPrepareBase();
+  _lutStudioLayerAdjOpen = true;
+  lutStudioLayerAdjResetUI();
+  var panel = document.getElementById('lutStudioLayerAdj');
+  if (panel) panel.classList.add('active');
+  var btn = document.getElementById('lutStudioLayerAdjBtn');
+  if (btn) btn.classList.add('active');
+  lutStudioAdjScopeUI();
+  lutStudioAdjTab('basic');
+  lutStudioCurveInit();
+  lutStudioCurveDraw();
+  lutStudioSetStatus(_lutStudioLayerAdjScope === 'all'
+    ? '整层调整：拖动滑块，作用于全部 35,937 点'
+    : '整层调整：拖动滑块，仅影响当前 B 层', '');
+};
+function lutStudioCurveTable(pts){
+  var t = new Uint8Array(256);
+  for (var i = 0; i < 256; i++) {
+    var x = i * 100 / 255;
+    var seg = Math.min(3, Math.floor(x / 25));
+    var f = (x - seg * 25) / 25;
+    var v = pts[seg] * (1 - f) + pts[seg + 1] * f;
+    t[i] = lutStudioByte(v * 2.55);
+  }
+  return t;
+}
+function lutStudioLgg(v, lift, gamma, gain){
+  v = Math.max(0, Math.min(1, Number(v) || 0));
+  if (lift) v = v + (Number(lift) / 100) * 0.5 * (1 - v);
+  if (gamma) {
+    var gm = Math.pow(2, Number(gamma) / 100);
+    v = Math.pow(Math.max(0, v), 1 / gm);
+  }
+  if (gain) v = v * (1 + Number(gain) / 100);
+  return v * 255;
+}
+function lutStudioRgbToHsl(r, g, b){
+  r = Math.max(0, Math.min(255, Number(r) || 0)) / 255;
+  g = Math.max(0, Math.min(255, Number(g) || 0)) / 255;
+  b = Math.max(0, Math.min(255, Number(b) || 0)) / 255;
+  var max = Math.max(r, g, b), min = Math.min(r, g, b);
+  var h = 0, s = 0, l = (max + min) / 2;
+  if (max !== min) {
+    var d = max - min;
+    s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    if (max === r) h = (g - b) / d + (g < b ? 6 : 0);
+    else if (max === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+    h /= 6;
+  }
+  return { h: h * 360, s: s, l: l };
+}
+function lutStudioHslToRgb(h, s, l){
+  h = ((h % 360) + 360) % 360 / 360;
+  s = Math.max(0, Math.min(1, Number(s) || 0));
+  l = Math.max(0, Math.min(1, Number(l) || 0));
+  if (s <= 0) {
+    var v = l * 255;
+    return [v, v, v];
+  }
+  var q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+  var p = 2 * l - q;
+  function hue2rgb(p, q, t) {
+    if (t < 0) t += 1;
+    if (t > 1) t -= 1;
+    if (t < 1 / 6) return p + (q - p) * 6 * t;
+    if (t < 1 / 2) return q;
+    if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
+    return p;
+  }
+  return [hue2rgb(p, q, h + 1 / 3) * 255, hue2rgb(p, q, h) * 255, hue2rgb(p, q, h - 1 / 3) * 255];
+}
+function lutStudioHslWeight(h, range, sat){
+  if (range === 'all') return 1;
+  if (sat < 0.03) return 0;
+  var centers = { red:0, orange:30, yellow:60, green:120, cyan:180, blue:240, purple:280, magenta:320 };
+  var c = centers[range];
+  if (c === undefined) return 1;
+  var d = Math.abs(((h - c + 540) % 360) - 180);
+  return Math.max(0, 1 - d / 60);
+}
+function lutStudioApplyHsl(r, g, b, hueShift, satShift, lightShift, range){
+  if (!hueShift && !satShift && !lightShift) return [r, g, b];
+  var hsl = lutStudioRgbToHsl(r, g, b);
+  var w = lutStudioHslWeight(hsl.h, range, hsl.s);
+  if (w <= 0) return [r, g, b];
+  var h = hsl.h + hueShift * w;
+  var s = hsl.s * (1 + satShift / 100 * w);
+  var l = hsl.l + lightShift / 100 * 0.5 * w;
+  return lutStudioHslToRgb(h, s, l);
+}
+window.lutStudioLayerAdjustInput = function(){
+  if (!_lutStudioLayerAdjOpen || !_lutStudioLayerAdjBase || !_lutStudioGrid) return;
+  var bright = lutStudioLayerAdjSliderValue('lutStudioAdjBrightness');
+  var exposure = Math.pow(2, lutStudioLayerAdjSliderValue('lutStudioAdjExposure') / 50);
+  var contrast = 1 + lutStudioLayerAdjSliderValue('lutStudioAdjContrast') / 100;
+  var pivot = lutStudioLayerAdjSliderValue('lutStudioAdjPivot') * 2.55;
+  var sat = 1 + lutStudioLayerAdjSliderValue('lutStudioAdjSaturation') / 100;
+  var temp = lutStudioLayerAdjSliderValue('lutStudioAdjTemperature') / 100;
+  var tint = lutStudioLayerAdjSliderValue('lutStudioAdjTint') / 100;
+  var hslHue = lutStudioLayerAdjSliderValue('lutStudioAdjHslHue');
+  var hslSat = lutStudioLayerAdjSliderValue('lutStudioAdjHslSat');
+  var hslLight = lutStudioLayerAdjSliderValue('lutStudioAdjHslLight');
+  var hslRangeEl = document.getElementById('lutStudioAdjHslRange');
+  var hslRange = hslRangeEl ? hslRangeEl.value : 'all';
+  var p = {
+    gain: [
+      1 + lutStudioLayerAdjSliderValue('lutStudioAdjGainR') / 100,
+      1 + lutStudioLayerAdjSliderValue('lutStudioAdjGainG') / 100,
+      1 + lutStudioLayerAdjSliderValue('lutStudioAdjGainB') / 100
+    ],
+    offset: [
+      lutStudioLayerAdjSliderValue('lutStudioAdjOffsetR'),
+      lutStudioLayerAdjSliderValue('lutStudioAdjOffsetG'),
+      lutStudioLayerAdjSliderValue('lutStudioAdjOffsetB')
+    ],
+    lift: [
+      lutStudioLayerAdjSliderValue('lutStudioAdjLiftR'),
+      lutStudioLayerAdjSliderValue('lutStudioAdjLiftG'),
+      lutStudioLayerAdjSliderValue('lutStudioAdjLiftB')
+    ],
+    gamma: [
+      lutStudioLayerAdjSliderValue('lutStudioAdjGammaR'),
+      lutStudioLayerAdjSliderValue('lutStudioAdjGammaG'),
+      lutStudioLayerAdjSliderValue('lutStudioAdjGammaB')
+    ],
+    lggGain: [
+      lutStudioLayerAdjSliderValue('lutStudioAdjLggGainR'),
+      lutStudioLayerAdjSliderValue('lutStudioAdjLggGainG'),
+      lutStudioLayerAdjSliderValue('lutStudioAdjLggGainB')
+    ],
+    cm: lutStudioCurveTable(_lutStudioLayerAdjCurves.m),
+    cr: lutStudioCurveTable(_lutStudioLayerAdjCurves.r),
+    cg: lutStudioCurveTable(_lutStudioLayerAdjCurves.g),
+    cb: lutStudioCurveTable(_lutStudioLayerAdjCurves.b)
+  };
+  lutStudioLayerAdjSliderIds().forEach(function(k){
+    var el = document.getElementById('lutStudioAdj' + k);
+    var v = document.getElementById('lutStudioAdj' + k + 'V');
+    if (v) v.textContent = el ? el.value : '0';
+  });
+  var all = _lutStudioLayerAdjScope === 'all';
+  var total = all ? _lutStudioGrid.length / 3 : _lutStudioN * _lutStudioN;
+  for (var t = 0; t < total; t++) {
+    var dst = t * 3;
+    var src = dst;
+    if (!all) {
+      var g = Math.floor(t / _lutStudioN);
+      var r = t - g * _lutStudioN;
+      src = lutStudioIdx(r, g, _lutStudioLayerAdjSlice);
+    }
+    var rr = _lutStudioLayerAdjBase[dst] + bright;
+    var gg = _lutStudioLayerAdjBase[dst + 1] + bright;
+    var bb = _lutStudioLayerAdjBase[dst + 2] + bright;
+    rr *= exposure;
+    gg *= exposure;
+    bb *= exposure;
+    rr = (rr - pivot) * contrast + pivot;
+    gg = (gg - pivot) * contrast + pivot;
+    bb = (bb - pivot) * contrast + pivot;
+    var luma = 0.2126 * rr + 0.7152 * gg + 0.0722 * bb;
+    rr = luma + (rr - luma) * sat;
+    gg = luma + (gg - luma) * sat;
+    bb = luma + (bb - luma) * sat;
+    rr += temp * 35 + tint * 12;
+    gg -= tint * 12;
+    bb -= temp * 35 + tint * 12;
+    rr = rr * p.gain[0] + p.offset[0];
+    gg = gg * p.gain[1] + p.offset[1];
+    bb = bb * p.gain[2] + p.offset[2];
+    rr = lutStudioLgg(rr / 255, p.lift[0], p.gamma[0], p.lggGain[0]);
+    gg = lutStudioLgg(gg / 255, p.lift[1], p.gamma[1], p.lggGain[1]);
+    bb = lutStudioLgg(bb / 255, p.lift[2], p.gamma[2], p.lggGain[2]);
+    rr = p.cr[p.cm[lutStudioByte(rr)]];
+    gg = p.cg[p.cm[lutStudioByte(gg)]];
+    bb = p.cb[p.cm[lutStudioByte(bb)]];
+    var hslOut = lutStudioApplyHsl(rr, gg, bb, hslHue, hslSat, hslLight, hslRange);
+    rr = hslOut[0];
+    gg = hslOut[1];
+    bb = hslOut[2];
+    _lutStudioGrid[src] = lutStudioByte(rr);
+    _lutStudioGrid[src + 1] = lutStudioByte(gg);
+    _lutStudioGrid[src + 2] = lutStudioByte(bb);
+  }
+  lutStudioRenderGrid();
+  lutStudioUpdatePointUI();
+  lutStudioSchedulePreview();
+};
+window.lutStudioLayerAdjustApply = function(){
+  if (!_lutStudioLayerAdjOpen) return;
+  var scope = _lutStudioLayerAdjScope;
+  var b = _lutStudioLayerAdjSlice;
+  lutStudioLayerAdjustReset();
+  lutStudioSetStatus(scope === 'all'
+    ? '已应用整层调整 · 全色卡'
+    : ('已应用整层调整 · B ' + b + '/32'), 'ok');
+};
+window.lutStudioLayerAdjustCancel = function(){
+  if (!_lutStudioLayerAdjOpen) { lutStudioLayerAdjResetUI(); return; }
+  if (_lutStudioLayerAdjBase && _lutStudioGrid) {
+    if (_lutStudioLayerAdjScope === 'all') {
+      _lutStudioGrid.set(_lutStudioLayerAdjBase);
+    } else {
+      for (var g = 0; g < _lutStudioN; g++) {
+        for (var r = 0; r < _lutStudioN; r++) {
+          var dst = (g * _lutStudioN + r) * 3;
+          var src = lutStudioIdx(r, g, _lutStudioLayerAdjSlice);
+          _lutStudioGrid[src] = _lutStudioLayerAdjBase[dst];
+          _lutStudioGrid[src + 1] = _lutStudioLayerAdjBase[dst + 1];
+          _lutStudioGrid[src + 2] = _lutStudioLayerAdjBase[dst + 2];
+        }
+      }
+    }
+  }
+  lutStudioLayerAdjustReset();
+  lutStudioRenderGrid();
+  lutStudioUpdatePointUI();
+  lutStudioSetStatus('已取消整层调整', '');
+  lutStudioSchedulePreview();
+};
+function lutStudioCurveAtPts(pts, x){
+  x = Math.max(0, Math.min(100, Number(x) || 0));
+  var seg = Math.min(3, Math.floor(x / 25));
+  var f = (x - seg * 25) / 25;
+  return pts[seg] * (1 - f) + pts[seg + 1] * f;
+}
+function lutStudioCurveDraw(){
+  var cv = document.getElementById('lutStudioCurveCanvas');
+  if (!cv) return;
+  var rect = cv.getBoundingClientRect();
+  if (rect.width < 2 || rect.height < 2) return;
+  var dpr = window.devicePixelRatio || 1;
+  cv.width = Math.round(rect.width * dpr);
+  cv.height = Math.round(rect.height * dpr);
+  var ctx = cv.getContext('2d');
+  if (!ctx) return;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  var W = rect.width, H = rect.height;
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = '#111';
+  ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = 'rgba(255,255,255,.10)';
+  ctx.lineWidth = 1;
+  for (var i = 1; i < 4; i++) {
+    ctx.beginPath(); ctx.moveTo(W * i / 4, 0); ctx.lineTo(W * i / 4, H); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, H * i / 4); ctx.lineTo(W, H * i / 4); ctx.stroke();
+  }
+  ctx.strokeStyle = 'rgba(255,255,255,.22)';
+  ctx.setLineDash([3, 3]);
+  ctx.beginPath(); ctx.moveTo(0, H); ctx.lineTo(W, 0); ctx.stroke();
+  ctx.setLineDash([]);
+  var pts = _lutStudioLayerAdjCurves[_lutStudioLayerAdjCurveChan] || [0, 25, 50, 75, 100];
+  var color = _lutStudioLayerAdjCurveChan === 'r' ? '#ff6b6b'
+            : _lutStudioLayerAdjCurveChan === 'g' ? '#6bff9b'
+            : _lutStudioLayerAdjCurveChan === 'b' ? '#6bb8ff' : '#f5f5f7';
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  for (var x = 0; x <= 100; x += 2) {
+    var y = lutStudioCurveAtPts(pts, x);
+    var px = x / 100 * W, py = H - y / 100 * H;
+    if (x === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+  for (var j = 0; j < 5; j++) {
+    var qx = j / 4 * W, qy = H - pts[j] / 100 * H;
+    ctx.beginPath(); ctx.arc(qx, qy, 3.2, 0, Math.PI * 2);
+    ctx.fillStyle = color; ctx.fill();
+    ctx.strokeStyle = '#111'; ctx.lineWidth = 1; ctx.stroke();
+  }
+}
+function lutStudioCurvePos(e){
+  var cv = document.getElementById('lutStudioCurveCanvas');
+  var r = cv.getBoundingClientRect();
+  return { x: (e.clientX - r.left) / Math.max(1, r.width), y: (e.clientY - r.top) / Math.max(1, r.height) };
+}
+function lutStudioCurveSetPoint(pos){
+  if (_lutStudioLayerAdjCurveDrag < 0) return;
+  var pts = _lutStudioLayerAdjCurves[_lutStudioLayerAdjCurveChan];
+  if (!pts) return;
+  var x = Math.max(0, Math.min(1, pos.x));
+  var y = Math.max(0, Math.min(1, 1 - pos.y));
+  pts[_lutStudioLayerAdjCurveDrag] = Math.round(y * 1000) / 10;
+  lutStudioCurveDraw();
+  lutStudioLayerAdjustInput();
+}
+function lutStudioCurveInit(){
+  if (_lutStudioCurveInitDone) return;
+  var cv = document.getElementById('lutStudioCurveCanvas');
+  if (!cv) return;
+  _lutStudioCurveInitDone = true;
+  cv.addEventListener('pointerdown', function(e){
+    var p = lutStudioCurvePos(e);
+    var best = 0, dist = 1e9;
+    for (var i = 0; i < 5; i++) {
+      var d = Math.abs(p.x - i / 4);
+      if (d < dist) { dist = d; best = i; }
+    }
+    _lutStudioLayerAdjCurveDrag = best;
+    cv.setPointerCapture(e.pointerId);
+    lutStudioCurveSetPoint(p);
+    e.preventDefault();
+  });
+  cv.addEventListener('pointermove', function(e){
+    if (_lutStudioLayerAdjCurveDrag < 0) return;
+    lutStudioCurveSetPoint(lutStudioCurvePos(e));
+    e.preventDefault();
+  });
+  cv.addEventListener('pointerup', function(){ _lutStudioLayerAdjCurveDrag = -1; });
+  cv.addEventListener('pointercancel', function(){ _lutStudioLayerAdjCurveDrag = -1; });
+  cv.addEventListener('dblclick', function(e){
+    var p = lutStudioCurvePos(e);
+    var best = 0, dist = 1e9;
+    for (var i = 0; i < 5; i++) {
+      var d = Math.abs(p.x - i / 4);
+      if (d < dist) { dist = d; best = i; }
+    }
+    _lutStudioLayerAdjCurves[_lutStudioLayerAdjCurveChan][best] = best * 25;
+    lutStudioCurveDraw();
+    lutStudioLayerAdjustInput();
+    e.preventDefault();
+  });
+}
+function lutStudioCurveChan(ch){
+  _lutStudioLayerAdjCurveChan = (['m','r','g','b'].indexOf(ch) >= 0) ? ch : 'm';
+  document.querySelectorAll('.lutstudio-curve-tabs button').forEach(function(b){
+    b.classList.toggle('on', b.dataset.curvech === _lutStudioLayerAdjCurveChan);
+  });
+  lutStudioCurveInit();
+  lutStudioCurveDraw();
+}
+function lutStudioCurveReset(){
+  var ch = _lutStudioLayerAdjCurveChan;
+  _lutStudioLayerAdjCurves[ch] = [0, 25, 50, 75, 100];
+  lutStudioCurveDraw();
+  lutStudioLayerAdjustInput();
+}
+function lutStudioCurveResetAll(){
+  ['m','r','g','b'].forEach(function(ch){ _lutStudioLayerAdjCurves[ch] = [0, 25, 50, 75, 100]; });
+  lutStudioCurveDraw();
+  lutStudioLayerAdjustInput();
+}
+
+function lutStudioResetAll(){
+  if (!_lutStudioBaseGrid) return;
+  if (_lutStudioLayerAdjOpen) lutStudioLayerAdjustCancel();
+  _lutStudioGrid = new Uint8Array(_lutStudioBaseGrid);
+  _lutStudioGridReady = true;
+  lutStudioRenderGrid();
+  lutStudioUpdatePointUI();
+  lutStudioSetStatus('已还原全部色卡点', '');
+  lutStudioSchedulePreview();
+}
+function lutStudioSliceSet(v){
+  if (_lutStudioLayerAdjOpen) lutStudioLayerAdjustApply();
+  v = Math.max(0, Math.min(_lutStudioN - 1, parseInt(v, 10) || 0));
+  _lutStudioSlice = v;
+  var sl = document.getElementById('lutStudioSlice');
+  var sv = document.getElementById('lutStudioSliceV');
+  if (sl) sl.value = v;
+  if (sv) sv.textContent = v + ' / ' + (_lutStudioN - 1);
+  lutStudioRenderGrid();
+  lutStudioUpdatePointUI();
+}
+window.lutStudioSliceInput = function(v){ lutStudioSliceSet(v); };
+window.lutStudioStepSlice = function(d){ lutStudioSliceSet(_lutStudioSlice + Number(d || 0)); };
+window.lutStudioGridKey = function(e){
+  var k = e && e.key;
+  if (k !== 'ArrowLeft' && k !== 'ArrowRight' && k !== 'ArrowUp' && k !== 'ArrowDown') return;
+  e.preventDefault();
+  var r = _lutStudioSelR, g = _lutStudioSelG;
+  if (k === 'ArrowLeft') r--;
+  else if (k === 'ArrowRight') r++;
+  else if (k === 'ArrowUp') g--;
+  else g++;
+  lutStudioSelectPoint(r, g);
+};
+
+function lutStudioLoadGrid(base){
+  if (_lutStudioLayerAdjOpen) lutStudioLayerAdjustCancel();
+  else lutStudioLayerAdjResetUI();
+  _lutStudioBaseSpec = base || '';
+  _lutStudioBaseGrid = null;
+  _lutStudioGrid = null;
+  _lutStudioGridReady = false;
+  lutStudioSetSaveEnabled(false);
+  lutStudioRenderGrid();
+  var empty = document.getElementById('lutStudioGridEmpty');
+  if (empty) empty.textContent = '正在载入 33³ 色卡…';
+  lutStudioSetStatus('正在载入 33³ 色卡…');
+  var seq = ++_lutStudioSeq;
+  post('lutstudiogrid|' + aiLutB64(JSON.stringify({base: _lutStudioBaseSpec, seq: seq})));
+}
+
+function lutStudioEnsureInline(){
+  var host = document.getElementById('lutStudioInlineBody');
+  if (!host) return null;
+  var panel = host.querySelector('.lutstudio-panel');
+  if (!panel) {
+    panel = document.querySelector('#lutStudioModal .lutstudio-panel');
+    if (!panel) return null;
+    panel.classList.add('lutstudio-inline-panel');
+    host.appendChild(panel);
+    var body = panel.querySelector('.lutstudio-body');
+    var left = panel.querySelector('.lutstudio-left');
+    var right = panel.querySelector('.lutstudio-right');
+    var actions = panel.querySelector('.lutstudio-left .lutstudio-actions');
+    var tip = panel.querySelector('.lutstudio-left .lutstudio-tip');
+    // 右栏是单列布局：把参数区并入左列，色卡才能在滚动时持续吸顶。
+    if (left && right && right.parentNode !== left) left.appendChild(right);
+    if (actions && body) body.appendChild(actions);
+    if (tip && body) body.appendChild(tip);
+  }
+  return panel;
+}
+window.lutStudioInlineToggle = function(){
+  if (_lutStudioInlineOpen) closeLutStudio(); else openLutStudio();
+};
+function lutStudioUpdateToggleLabel(){
+  var b = document.getElementById('lutStudioToggleBtn');
+  if (b) b.textContent = _lutStudioInlineOpen ? '收起编辑台' : '打开编辑台';
+}
+function lutStudioSyncModeClass(){
+  var on = !!_lutStudioInlineOpen && edxActiveGroup() === 'lut';
+  document.body.classList.toggle('lut-edit-mode', on);
+}
+window.openLutStudio = function(skipScroll){
+  lutStudioLayerAdjustReset();
+  lutStudioEnsureInline();
+  var f = lutStudioCurFile();
+  _lutStudioOrigSrc = '';
+  _lutStudioPreviewSrc = '';
+  _lutStudioSavedAt = 0;
+  _lutStudioSeq++;
+  if (_lutStudioTimer) { clearTimeout(_lutStudioTimer); _lutStudioTimer = null; }
+  var base = lutStudioPopulateBase();
+  var nameEl = document.getElementById('lutStudioName');
+  var baseParts = base ? base.split('|') : [];
+  _lutStudioAutoName = base ? ((baseParts[baseParts.length - 1] || 'LUT') + '_编辑') : '我的 LUT';
+  _lutStudioPrevName = _lutStudioAutoName;
+  if (nameEl) nameEl.value = _lutStudioAutoName;
+  lutStudioSetBaseHint(base);
+  _lutStudioSlice = 16;
+  _lutStudioSelR = 16;
+  _lutStudioSelG = 16;
+  var sl = document.getElementById('lutStudioSlice');
+  var sv = document.getElementById('lutStudioSliceV');
+  if (sl) sl.value = '16';
+  if (sv) sv.textContent = '16 / 32';
+  _lutStudioInlineOpen = true;
+  lutStudioSyncModeClass();
+  lutStudioUpdateToggleLabel();
+  var host = document.getElementById('lutStudioInlineBody');
+  var head = document.getElementById('lutStudioInlineHead');
+  if (host) host.classList.add('on');
+  if (head) { head.classList.add('on'); head.setAttribute('aria-expanded', 'true'); }
+  lutStudioUpdateStickyTop();
+  setTimeout(function(){
+    try{
+      if (!_lutStudioInlineOpen || skipScroll) return;
+      var right = document.querySelector('.right');
+      var section = document.getElementById('lutStudioSection');
+      if (!right || !section) return;
+      var groups = document.getElementById('edxGroups');
+      var targetTop = right.getBoundingClientRect().top + (groups ? groups.offsetHeight : 0) + 8;
+      var sr = section.getBoundingClientRect();
+      if (sr.top < targetTop - 2) right.scrollTop += (sr.top - targetTop);
+    }catch(e){}
+  }, 80);
+  lutStudioSetStatus(f ? '色卡已载入 · 主预览实时更新' : '色卡已载入 · 未选择图片，仍可保存');
+  lutStudioLoadGrid(base);
+};
+window.closeLutStudio = function(){
+  _lutStudioSeq++;
+  if (_lutStudioTimer) { clearTimeout(_lutStudioTimer); _lutStudioTimer = null; }
+  lutStudioLayerAdjustReset();
+  _lutStudioInlineOpen = false;
+  lutStudioSyncModeClass();
+  lutStudioUpdateToggleLabel();
+  var host = document.getElementById('lutStudioInlineBody');
+  var head = document.getElementById('lutStudioInlineHead');
+  if (host) host.classList.remove('on');
+  if (head) { head.classList.remove('on'); head.setAttribute('aria-expanded', 'false'); }
+  lutStudioSetStatus('33³ 色卡 · 33 个 B 层 · 主预览实时更新');
+};
+window.lutStudioBaseChange = function(){
+  var sel = document.getElementById('lutStudioBase');
+  var base = sel ? sel.value : '';
+  var nameEl = document.getElementById('lutStudioName');
+  var parts = base ? base.split('|') : [];
+  var next = base ? ((parts[parts.length - 1] || 'LUT') + '_编辑') : '我的 LUT';
+  if (nameEl && (!nameEl.value.trim() || nameEl.value === _lutStudioPrevName)) nameEl.value = next;
+  _lutStudioAutoName = next;
+  _lutStudioPrevName = next;
+  lutStudioSetBaseHint(base);
+  lutStudioLoadGrid(base);
+};
+
+function lutStudioSchedulePreview(){
+  if (!_lutStudioInlineOpen || edxActiveGroup() !== 'lut') return;
+  if (!_lutStudioGridReady) return;
+  if (_lutStudioTimer) clearTimeout(_lutStudioTimer);
+  _lutStudioTimer = setTimeout(function(){
+    _lutStudioTimer = null;
+    lutStudioRequestPreview();
+  }, 180);
+}
+function lutStudioRequestPreview(){
+  if (!_lutStudioInlineOpen || edxActiveGroup() !== 'lut') return;
+  if (!_lutStudioGridReady || !_lutStudioGrid) {
+    lutStudioSetStatus('33³ 色卡载入中，暂时无法预览');
+    return;
+  }
+  var f = lutStudioCurFile();
+  if (!f) {
+    _lutStudioPreviewSrc = '';
+    lutStudioSetStatus('未选择图片 · 仍可直接保存 LUT');
+    return;
+  }
+  var seq = ++_lutStudioSeq;
+  var cfg = {seq: seq, grid: lutStudioBytesToB64(_lutStudioGrid)};
+  post('lutstudiopreview|' + aiLutB64(JSON.stringify(cfg)));
+}
+window.lutStudioSave = function(){
+  if (!_lutStudioGridReady || !_lutStudioGrid) {
+    lutStudioSetStatus('33³ 色卡尚未载入，请稍候', 'err');
+    return;
+  }
+  var nameEl = document.getElementById('lutStudioName');
+  var name = nameEl ? nameEl.value.trim() : '';
+  if (!name) { lutStudioSetStatus('请先填写 LUT 名称', 'err'); if (nameEl) nameEl.focus(); return; }
+  _lutStudioSeq++;
+  if (_lutStudioTimer) { clearTimeout(_lutStudioTimer); _lutStudioTimer = null; }
+  if (_lutStudioLayerAdjOpen) lutStudioLayerAdjustApply();
+  var btn = document.getElementById('lutStudioSaveBtn');
+  if (btn) btn.disabled = true;
+  var cfg = {name: name, grid: lutStudioBytesToB64(_lutStudioGrid)};
+  lutStudioSetStatus('正在保存 LUT…');
+  post('lutstudiosave|' + aiLutB64(JSON.stringify(cfg)));
+};
+function lutStudioShowMainPreview(data){
+  if (!data) return;
+  var prev = document.getElementById('preview');
+  if (!prev) return;
+  var guide = document.getElementById('tsGuide');
+  var overlay = document.getElementById('cropOverlay');
+  var wipe = document.getElementById('wipeLayer');
+  var wipeBar = document.getElementById('wipeBar');
+  var img = document.createElement('img');
+  img.draggable = false;
+  img.style.cssText = 'max-width:100%;max-height:100%;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);z-index:10;-webkit-user-drag:none;user-select:none;';
+  img.onload = function(){ try { updateGuide(); renderWipe(); } catch(e) {} };
+  img.src = data;
+  prev.innerHTML = '';
+  prev.appendChild(img);
+  if (guide) prev.appendChild(guide);
+  if (overlay) prev.appendChild(overlay);
+  if (wipe) prev.appendChild(wipe);
+  if (wipeBar) prev.appendChild(wipeBar);
+  try { applyZoom(); updateGuide(); renderWipe(); } catch(e) {}
+}
+function lutStudioSetModeUI(mode){
+  document.querySelectorAll('.lut-mode-btn').forEach(function(b){
+    var on = b.dataset.mode === mode;
+    b.classList.toggle('active', on);
+    b.classList.toggle('ai-active', false);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+  try { _lutModeOrder = [mode]; } catch(e) {}
+  if (typeof updateLutModeHint === 'function') updateLutModeHint();
+}
+window.lutStudioHandle = function(m){
+  if (m.type === 'lutstudiogrid') {
+    if (m.seq != null && Number(m.seq) !== _lutStudioSeq) return;
+    var bytes = lutStudioB64ToBytes(m.data);
+    var need = _lutStudioN * _lutStudioN * _lutStudioN * 3;
+    if (!bytes || bytes.length !== need) {
+      _lutStudioGridReady = false;
+      lutStudioSetSaveEnabled(false);
+      lutStudioSetStatus('33³ 色卡数据无效', 'err');
+      var badEmpty = document.getElementById('lutStudioGridEmpty');
+      if (badEmpty) { badEmpty.style.display = 'flex'; badEmpty.textContent = '33³ 色卡载入失败'; }
+      return;
+    }
+    _lutStudioBaseGrid = bytes;
+    _lutStudioGrid = new Uint8Array(bytes);
+    _lutStudioGridReady = true;
+    lutStudioSetSaveEnabled(true);
+    lutStudioRenderGrid();
+    lutStudioUpdatePointUI();
+    lutStudioSetStatus('已载入 33³ 色卡 · 33 层', 'ok');
+    lutStudioSchedulePreview();
+    return;
+  }
+  if (m.type === 'lutstudiopreview') {
+    if (m.seq != null && Number(m.seq) !== _lutStudioSeq) return;
+    if (edxActiveGroup() !== 'lut') return;
+    if (m.data) {
+      _lutStudioPreviewSrc = m.data;
+      lutStudioShowMainPreview(m.data);
+      if (Date.now() - _lutStudioSavedAt > 1600) lutStudioSetStatus('主预览实时更新 · 点色块编辑', 'ok');
+    } else {
+      _lutStudioPreviewSrc = '';
+      lutStudioSetStatus('当前图片无法生成预览；仍可直接保存 LUT', '');
+    }
+    return;
+  }
+  if (m.type === 'lutstudioerror') {
+    if (m.op === 'grid') {
+      _lutStudioGridReady = false;
+      lutStudioSetSaveEnabled(false);
+      var gEmpty = document.getElementById('lutStudioGridEmpty');
+      if (gEmpty) { gEmpty.style.display = 'flex'; gEmpty.textContent = '33³ 色卡载入失败'; }
+      lutStudioSetStatus(m.msg || '33³ 色卡载入失败', 'err');
+      return;
+    }
+    if (m.op === 'preview' && m.seq != null && Number(m.seq) !== _lutStudioSeq) return;
+    lutStudioSetStatus(m.msg || 'LUT 编辑器出错', 'err');
+    if (m.op === 'save') lutStudioSetSaveEnabled(!!_lutStudioGridReady);
+    return;
+  }
+  if (m.type === 'lutstudiosaved') {
+    var cur = document.getElementById('currentLut');
+    if (cur) cur.innerHTML = '<span style="color:#0969da">●</span> 当前 LUT：<b style="color:#ddd">' + aiLutEsc(m.name || '') + '</b>';
+    if (window._edx) {
+      var E = window._edx;
+      E.params = E.params || {};
+      E.params.filterStrength = (m.filterStrength == null ? 100 : m.filterStrength);
+      E.params.chroma = (m.chroma == null ? 100 : m.chroma);
+      E.params.filmContrast = (m.filmContrast == null ? 0 : m.filmContrast);
+      if (m.path) E.lut = m.path;
+      if (m.lutmode) E.lutmode = m.lutmode;
+      if (E.path) E.perImage[E.path] = edxSnapshot();
+      edxSyncAllUI();
+    }
+    lutStudioSetModeUI(m.lutmode || 'direct');
+    _lutStudioSavedAt = Date.now();
+    lutStudioSetStatus('已保存并套用：' + (m.name || ''), 'ok');
+    lutStudioSetSaveEnabled(true);
+    toastMsg('已保存到「我的-LUT」并套用：' + (m.name || ''));
+  }
+};
+
 // LUT 右键菜单：重命名 / 删除
 function closeLutMenu(){
   const m = document.getElementById('lutMenu');
@@ -3501,6 +4938,10 @@ if (window.chrome && chrome.webview) {
       try { if(window.aiLutHandle) aiLutHandle(m); } catch(err){ try{ post('log|aiLutHandle '+err); }catch(_){} }
       return;
     }
+    if (m.type && String(m.type).indexOf('lutstudio') === 0) {
+      try { if(window.lutStudioHandle) lutStudioHandle(m); } catch(err){ try{ post('log|lutStudioHandle '+err); }catch(_){} }
+      return;
+    }
     if (m.type === 'genedit' || m.type === 'genedit_preview' || m.type === 'genedit_status' || m.type === 'genedit_install' || m.type === 'genedit_start') {
       try{ if(window.genHandle) genHandle(m); }catch(e){ try{ post('log|genHandle '+e); }catch(_){} }
       return;
@@ -3529,6 +4970,7 @@ if (window.chrome && chrome.webview) {
         document.getElementById('btnOut').textContent = '输出: ' + (m.out.length>20?m.out.slice(0,20)+'…':m.out);
       }
       if (window.edxOnState) edxOnState(m);
+      try { if (_lutStudioInlineOpen && _lutStudioGridReady && edxActiveGroup() === 'lut') lutStudioSchedulePreview(); } catch(e) {}
     } else if (m.type === 'dupstate') {
       window._dupSrc = m.src || ''; window._dupDst = m.dst || '';
       const sp = document.getElementById('dupSrcPath');
@@ -6805,14 +8247,14 @@ function stackClear(kind){
 function edxSectionGroup(s){
   if(!s) return 'basic';
   var id=s.id||'';
-  if(id==='lutParamSection') return 'lut';
+  if(id==='lutParamSection'||id==='lutStudioSection') return 'lut';
   if(id==='tsPanel'||id==='aiStyleSection'||id==='fxEnhanceSection'||id==='hdrMergeSection'||id==='burstStackSection'||id==='focusStackSection') return 'fx';
   if(id==='aiPortraitSection'||id==='edxBeautySection'||id==='edxIdPhotoSection') return 'portrait';
   if(id==='genEditSection'||id==='aiToolsSection') return 'gen';
   return 'basic';
 }
 var EDX_DEFAULT_ORDER={
-  lut:['lutParamSection'],
+  lut:['lutParamSection','lutStudioSection'],
   basic:['edxProSection','edxColorSection'],
   portrait:['edxBeautySection','aiPortraitSection','edxIdPhotoSection'],
   fx:['hdrMergeSection','burstStackSection','focusStackSection','tsPanel','fxEnhanceSection','aiStyleSection'],
@@ -7003,14 +8445,38 @@ document.addEventListener('pointercancel',edxDragCancel);
 document.addEventListener('click',function(ev){
   if(Date.now()<EDX_NOCLICK && ev.target && ev.target.closest && ev.target.closest('.right')){ ev.preventDefault(); ev.stopPropagation(); }
 },true);
-function edxGroup(g){ document.querySelectorAll('.right > .right-section').forEach(function(s){ var grp=edxSectionGroup(s); s.setAttribute('data-edx-group',grp); s.style.display=(grp===g)?'':'none'; }); document.querySelectorAll('.edx-gr').forEach(function(x){ x.classList.toggle('on',x.getAttribute('data-g')===g); }); if(g==='basic'||g==='lut'){ try{ if(window.drawHist) drawHist(window._lastHist); }catch(e){} } if(g==='fx'){ try{ if(window.updateGuide) updateGuide(); }catch(e){} } }
-try{ edxUiMigrate(); edxApplySavedOrder(); edxSetupSortHandles(); edxGroup('basic'); }catch(e){}
+function edxGroup(g){
+  document.querySelectorAll('.right > .right-section').forEach(function(s){
+    var grp=edxSectionGroup(s);
+    s.setAttribute('data-edx-group',grp);
+    s.style.display=(grp===g)?'':'none';
+  });
+  document.querySelectorAll('.edx-gr').forEach(function(x){ x.classList.toggle('on',x.getAttribute('data-g')===g); });
+  var rightBox=document.querySelector('.right');
+  var wasLutEdit=document.body.classList.contains('lut-edit-mode');
+  if(rightBox && (g==='lut' || wasLutEdit)) rightBox.scrollTop=0;
+  var isLutTab=(g==='lut');
+  lutStudioSyncModeClass();
+  lutStudioUpdateToggleLabel();
+  if(g==='basic'||g==='lut'){ try{ if(window.drawHist) drawHist(window._lastHist); }catch(e){} }
+  if(g==='fx'){ try{ if(window.updateGuide) updateGuide(); }catch(e){} }
+  setTimeout(function(){
+    try { lutStudioUpdateStickyTop(); } catch(e) {}
+    if(isLutTab && edxActiveGroup()==='lut'){
+      try{
+        if(!_lutStudioInlineOpen) openLutStudio(true);
+        else lutStudioSchedulePreview();
+      }catch(e){}
+    }
+  }, 0);
+}
+try{ edxUiMigrate(); edxApplySavedOrder(); edxSetupSortHandles(); edxGroup('basic'); setTimeout(lutStudioUpdateStickyTop, 80); }catch(e){}
 </script>
 <style>
-.edx-groups{display:flex;gap:4px;padding:8px 10px;border-bottom:1px solid #33363d;background:#202226;position:static;z-index:auto}
-.edx-gr{font-size:11px;padding:5px 11px;border-radius:5px;color:#9299a5;cursor:pointer;border:1px solid transparent}
+.edx-groups{display:flex;gap:3px;padding:7px 8px;border-bottom:1px solid #33363d;background:#202226;position:static;z-index:auto;overflow:hidden}
+.edx-gr{font-size:10px;padding:5px 6px;border-radius:5px;color:#9299a5;cursor:pointer;border:1px solid transparent;white-space:nowrap;flex:0 0 auto}
 .edx-gr.on{color:#fff;background:#365a7c;border-color:#4d769c}
-.edx-sort-btn{margin-left:auto;width:24px;height:24px;display:flex;align-items:center;justify-content:center;border:1px solid #41444b;border-radius:5px;color:#8e96a2;background:#2a2c31;cursor:pointer;font-size:13px;line-height:1;user-select:none}
+.edx-sort-btn{margin-left:auto;width:22px;height:22px;display:flex;align-items:center;justify-content:center;border:1px solid #41444b;border-radius:5px;color:#8e96a2;background:#2a2c31;cursor:pointer;font-size:12px;line-height:1;user-select:none;flex:0 0 auto}
 .edx-sort-btn:hover{color:#dce8f5;border-color:#5b6a7a;background:#34383f}
 .edx-sort-btn.on{color:#fff;background:#365a7c;border-color:#5d8aae}
 .edx-sort-tip{display:none;align-items:center;gap:6px;padding:5px 10px;font-size:10px;color:#9fb2c6;background:#25282d;border-bottom:1px solid #33363d;line-height:1.45}
@@ -7893,12 +9359,3 @@ body.skin-light .stack-result-actions button,body.skin-frost .stack-result-actio
 })();
 </script>
 </body></html>
-
-
-
-
-
-
-
-
-
