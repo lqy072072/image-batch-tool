@@ -88,7 +88,7 @@ body.skin-light .left-splitter:hover::before, body.skin-light .left-splitter.dra
 
 /* 中间 */
 .center { flex:1; background:#1e1e1e; display:flex; flex-direction:column; min-width:0; }
-.toolbar { height:42px; background:#2b2b2b; display:flex; align-items:center; padding:0 8px; gap:4px; border-bottom:1px solid #1a1a1a; flex-wrap:nowrap; overflow-x:auto; overflow-y:hidden; scrollbar-width:none; }
+.toolbar { height:42px; background:#2b2b2b; display:flex; align-items:center; padding:0 8px; gap:4px; border-bottom:1px solid #1a1a1a; flex-wrap:nowrap; overflow-x:auto; overflow-y:hidden; scrollbar-width:none; position:relative; }
 .toolbar::-webkit-scrollbar { display:none; }
 .toolbar .spacer { flex:1; }
 .toolbar .preview-label { color:#888; font-size:11px; }
@@ -167,6 +167,7 @@ body.skin-light .right-sticky { background:#f4f5f8; }
 body.skin-light { background:#f5f5f7 !important; color:#1d1d1f !important; }
 body.skin-light .titlebar { background:#ececef; border-bottom:1px solid #d1d1d6; }
 body.skin-light .toolbar { background:#ececef; border-bottom:1px solid #d1d1d6; }
+body.skin-light .toolbar #wipeBtn:hover { background:#f5f5f7; }
 body.skin-light .bottombar { background:#ececef; border-top:1px solid #d1d1d6; }
 body.skin-light .left { background:#ebebef; border-right:1px solid #d1d1d6; }
 body.skin-light .right { background:#f5f5f7; border-left:1px solid #d1d1d6; }
@@ -282,6 +283,9 @@ body.skin-light .slider-row input[type=range]::-webkit-slider-thumb {
 .mini-btn:hover { background:#383838; }
 .mini-input { background:#1a1a1a; color:#ddd; border:1px solid #3c3c3c; border-radius:4px; font-size:11px; padding:4px 6px; outline:none; }
 .tool-btn.on { background:#0969da; color:#fff; border-color:#0969da; }
+.toolbar #wipeBtn { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:44px; height:32px; padding:0; display:flex; align-items:center; justify-content:center; font-size:20px; line-height:1; z-index:2; }
+.toolbar #wipeBtn:hover { background:#484848; }
+.toolbar #wipeBtn.on { background:#0969da; color:#fff; border-color:#0969da; }
 .swatch { display:inline-block; width:18px; height:18px; border-radius:3px; margin-right:4px; border:1px solid #444; }
 
 /* ---- 效果示例缩略图 ---- */
@@ -614,6 +618,11 @@ body.skin-light .lutstudio-adj-row select { background:#fff; color:#1d1d1f; bord
 .lutstudio-adj-row span { width:42px; flex-shrink:0; color:#8e8e93; font-size:9.5px; }
 .lutstudio-adj-row b { width:28px; flex-shrink:0; text-align:right; color:#f5f5f7; font-size:9.5px;
                        font-weight:500; font-variant-numeric:tabular-nums; }
+.lutstudio-slider-reset { width:20px; height:20px; padding:0; flex:0 0 20px; display:flex; align-items:center; justify-content:center;
+                          border:1px solid #3a3a3c; border-radius:4px; background:#242426; color:#8e8e93;
+                          font-size:12px; line-height:1; cursor:pointer; }
+.lutstudio-slider-reset:hover { background:#343438; color:#f5f5f7; border-color:#55555a; }
+.lutstudio-slider-reset:active { transform:translateY(1px); }
 .lutstudio-adj-actions { display:flex; gap:6px; margin-top:8px; }
 .lutstudio-adj-actions .ailut-btn { flex:1; padding:6px 8px; font-size:10.5px; }
 .lutstudio-layer-reset { flex-shrink:0; padding:3px 7px; border-radius:5px; border:1px solid #3a3a3c;
@@ -635,9 +644,9 @@ body.skin-light .lutstudio-adj-row select { background:#fff; color:#1d1d1f; bord
 .lutstudio-status.ok { color:#9fff9f; }
 .lutstudio-compare { padding:6px 10px; font-size:10.5px; flex-shrink:0; }
 .lutstudio-compare:disabled { opacity:.4; cursor:default; }
-.lutstudio-point { display:flex; flex-direction:column; gap:8px; margin-top:9px; padding:9px 10px;
+.lutstudio-point { display:flex; flex-direction:column; gap:5px; margin-top:9px; padding:5px 8px;
                   background:#1c1c1e; border:1px solid #333; border-radius:10px; flex-shrink:0; }
-.lutstudio-point-main { display:flex; align-items:center; gap:10px; min-width:0; }
+.lutstudio-point-main { display:flex; align-items:center; gap:8px; min-width:0; }
 .lutstudio-point-swatch { width:38px; height:38px; border-radius:8px; border:1px solid #555; flex-shrink:0; }
 .lutstudio-point-info { flex:1; min-width:0; }
 .lutstudio-point-title { color:#f5f5f7; font-size:10px; line-height:1.35; white-space:nowrap; overflow:hidden;
@@ -648,10 +657,10 @@ body.skin-light .lutstudio-adj-row select { background:#fff; color:#1d1d1f; bord
 .lutstudio-point-reset { flex-shrink:0; padding:5px 8px; border-radius:6px; border:1px solid #3a3a3c;
                          background:#2c2c2e; color:#b0b0b6; font-size:9.5px; cursor:pointer; }
 .lutstudio-point-reset:hover { background:#3a3a3c; color:#fff; }
-.lutstudio-rgb { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:9px; }
-.lutstudio-rgb-row { display:flex; align-items:center; gap:6px; min-width:0; }
-.lutstudio-rgb-row span { width:10px; flex-shrink:0; color:#8e8e93; font-size:9.5px; }
-.lutstudio-rgb-row b { width:24px; flex-shrink:0; text-align:right; color:#f5f5f7; font-size:9.5px;
+.lutstudio-rgb { display:flex; flex-direction:column; gap:4px; }
+.lutstudio-rgb-row { display:flex; align-items:center; gap:6px; min-width:0; height:18px; }
+.lutstudio-rgb-row span { width:12px; flex-shrink:0; color:#8e8e93; font-size:9.5px; }
+.lutstudio-rgb-row b { width:26px; flex-shrink:0; text-align:right; color:#f5f5f7; font-size:9.5px;
                        font-weight:500; font-variant-numeric:tabular-nums; }
 body.skin-light .lutstudio-left { border-color:#dcdce2; }
 body.skin-light .lutstudio-label { color:#6e6e73; }
@@ -660,6 +669,8 @@ body.skin-light .lutstudio-select, body.skin-light .lutstudio-name { background:
 body.skin-light .lutstudio-sep { background:#dcdce2; }
 body.skin-light .lutstudio-slice-btn, body.skin-light .lutstudio-point-reset { background:#f4f4f7; color:#1d1d1f; border-color:#d1d1d6; }
 body.skin-light .lutstudio-slice-btn:hover, body.skin-light .lutstudio-point-reset:hover { background:#e8e8ed; }
+body.skin-light .lutstudio-slider-reset { background:#f4f4f7; color:#6e6e73; border-color:#d1d1d6; }
+body.skin-light .lutstudio-slider-reset:hover { background:#e8e8ed; color:#1d1d1f; border-color:#aeaeb2; }
 body.skin-light .lutstudio-slice-row input[type=range],
 body.skin-light .lutstudio-adj-row input[type=range],
 body.skin-light .lutstudio-rgb-row input[type=range] { background:#c7c7cc !important; border:0 !important;
@@ -696,10 +707,6 @@ body.skin-light .lutstudio-tip { color:#8e8e93; }
                           box-shadow:none !important; background:transparent !important; border-radius:0 !important; overflow:visible !important; }
 .lutstudio-inline-panel > .ailut-head { display:none !important; }
 .lutstudio-inline-status { margin:0 0 7px; }
-.lutstudio-open-link { margin-left:auto; margin-right:8px; color:#8bb8ff; font-size:10px; font-weight:400; white-space:nowrap; cursor:pointer; }
-.lutstudio-open-link:hover { color:#c7e2ff; }
-body.skin-light .lutstudio-open-link { color:#0055aa; }
-body.skin-light .lutstudio-open-link:hover { color:#003f7f; }
 .lutstudio-inline-plain { margin:0; border:0; border-radius:0; background:transparent; overflow:visible; }
 .lutstudio-inline-body { display:none; padding:0; border-top:0; }
 .lutstudio-inline-body.on { display:block; }
@@ -728,7 +735,7 @@ body.skin-light .lutstudio-inline-panel .lutstudio-sticky-stack .lutstudio-grid-
 .lutstudio-inline-panel .lutstudio-grid-hint { font-size:9px; }
 .lutstudio-inline-panel .lutstudio-layer-tools { margin-top:5px; }
 .lutstudio-inline-panel .lutstudio-layer-tools .lutstudio-layer-reset { padding:5px 2px; font-size:9px; }
-body.lut-edit-mode #histSection { display:none; }
+/* v2.87：LUT 页打开编辑台时仍保留顶部直方图；编辑台吸顶位置由 JS 按直方图高度计算。 */
 
 .lutstudio-adj-scope { display:flex; gap:4px; margin:0 0 6px; }
 .lutstudio-adj-scope button { flex:1; border:1px solid #3a3a3c; background:#262628; color:#8e8e93; border-radius:6px;
@@ -1278,7 +1285,7 @@ window.addEventListener('mouseup', function(e) {
           <img id="wipeImg" draggable="false" style="position:absolute;left:0;top:0;width:100%;height:100%;object-fit:fill;-webkit-user-drag:none;user-select:none;clip-path:inset(0 50% 0 0)">
           <div id="wipeLine" style="position:absolute;top:0;bottom:0;left:50%;width:2px;background:#4ea1ff;box-shadow:0 0 6px rgba(78,161,255,.8);pointer-events:none"></div>
           <div id="wipeHit" style="position:absolute;top:0;bottom:0;left:50%;width:20px;transform:translateX(-50%);cursor:ew-resize;pointer-events:auto"></div>
-          <div id="wipeHandle" style="position:absolute;top:50%;left:50%;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;background:#4ea1ff;border:2px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.55);cursor:ew-resize;pointer-events:auto;display:flex;align-items:center;justify-content:center;color:#fff;font-size:11px;font-weight:700">⇔</div>
+          <div id="wipeHandle" style="position:absolute;top:50%;left:50%;width:32px;height:32px;margin:-16px 0 0 -16px;border-radius:50%;background:#4ea1ff;border:2px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,.6);cursor:ew-resize;pointer-events:auto;display:flex;align-items:center;justify-content:center;color:#fff;font-size:14px;font-weight:700">⇔</div>
           <div id="wipeTag" style="position:absolute;top:8px;left:8px;background:rgba(0,0,0,.62);color:#fff;font-size:11px;padding:2px 7px;border-radius:4px;pointer-events:none">原图</div>
           <div id="wipeTagR" style="position:absolute;top:8px;right:8px;background:rgba(0,0,0,.62);color:#fff;font-size:11px;padding:2px 7px;border-radius:4px;pointer-events:none">修改后</div>
         </div>
@@ -1344,7 +1351,7 @@ window.addEventListener('mouseup', function(e) {
     </div>
 
     <div class="right-section" id="lutStudioSection">
-      <div class="section-header"><span>LUT 编辑 / 制作</span><span class="lutstudio-open-link" id="lutStudioToggleBtn" onclick="event.stopPropagation();lutStudioInlineToggle()" title="打开或收起 LUT 编辑台">打开编辑台</span><span class="arrow">▼</span></div>
+      <div class="section-header"><span>LUT 编辑 / 制作</span><span class="arrow">▼</span></div>
       <div class="section-body">
         <div class="lutstudio-inline-status" id="lutStudioStatus">33³ 色卡 · 33 个 B 层 · 主预览实时更新</div>
         <div class="lutstudio-inline lutstudio-inline-plain" id="lutStudioInline">
@@ -3525,7 +3532,13 @@ function lutStudioSetStatus(msg, cls){
 function lutStudioUpdateStickyTop(){
   var groups = document.getElementById('edxGroups');
   var h = groups ? Math.ceil(groups.getBoundingClientRect().height) : 44;
-  document.documentElement.style.setProperty('--lutstudio-sticky-top', (h + 8) + 'px');
+  var hist = document.getElementById('histSection');
+  var histH = 0;
+  if (hist && document.body.classList.contains('lut-edit-mode')) {
+    var hr = hist.getBoundingClientRect();
+    if (hr.height > 0) histH = Math.ceil(hr.height);
+  }
+  document.documentElement.style.setProperty('--lutstudio-sticky-top', (h + histH + 8) + 'px');
 }
 window.addEventListener('resize', function(){ setTimeout(lutStudioUpdateStickyTop, 60); });
 function lutStudioSetBaseHint(base){
@@ -3766,6 +3779,45 @@ window.lutStudioFillLayer = function(){
 function lutStudioLayerAdjSliderValue(id){
   var el = document.getElementById(id);
   return el ? Number(el.value) || 0 : 0;
+}
+function lutStudioSliderDefaultValue(el){
+  if (!el) return 0;
+  if (el.id === 'lutStudioAdjPivot') return 50;
+  if (el.id.indexOf('lutStudioPoint') === 0) {
+    var ch = el.id.slice(-1).toLowerCase();
+    var ci = ch === 'r' ? 0 : (ch === 'g' ? 1 : 2);
+    if (_lutStudioGridReady && _lutStudioBaseGrid && _lutStudioGrid) {
+      var idx = lutStudioIdx(_lutStudioSelR, _lutStudioSelG, _lutStudioSlice);
+      return _lutStudioBaseGrid[idx + ci];
+    }
+    return 128;
+  }
+  return 0;
+}
+function lutStudioResetOneSlider(el){
+  if (!el) return;
+  el.value = String(lutStudioSliderDefaultValue(el));
+  el.dispatchEvent(new Event('input', {bubbles:true}));
+}
+function lutStudioDecorateSliderResetButtons(){
+  var rows = document.querySelectorAll('#lutStudioLayerAdj .lutstudio-adj-row, #lutStudioPoint .lutstudio-rgb-row');
+  rows.forEach(function(row){
+    if (row.querySelector('.lutstudio-slider-reset')) return;
+    var input = row.querySelector('input[type="range"]');
+    if (!input) return;
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'lutstudio-slider-reset';
+    btn.title = '复位到初始值';
+    btn.setAttribute('aria-label', '复位到初始值');
+    btn.textContent = '↺';
+    btn.addEventListener('click', function(ev){
+      ev.preventDefault();
+      ev.stopPropagation();
+      lutStudioResetOneSlider(input);
+    });
+    row.appendChild(btn);
+  });
 }
 function lutStudioLayerAdjSliderIds(){
   return ['Brightness','Exposure','Contrast','Pivot','Saturation','Temperature','Tint',
@@ -4276,14 +4328,8 @@ function lutStudioEnsureInline(){
     if (actions && body) body.appendChild(actions);
     if (tip && body) body.appendChild(tip);
   }
+  lutStudioDecorateSliderResetButtons();
   return panel;
-}
-window.lutStudioInlineToggle = function(){
-  if (_lutStudioInlineOpen) closeLutStudio(); else openLutStudio();
-};
-function lutStudioUpdateToggleLabel(){
-  var b = document.getElementById('lutStudioToggleBtn');
-  if (b) b.textContent = _lutStudioInlineOpen ? '收起编辑台' : '打开编辑台';
 }
 function lutStudioSyncModeClass(){
   var on = !!_lutStudioInlineOpen && edxActiveGroup() === 'lut';
@@ -4314,7 +4360,6 @@ window.openLutStudio = function(skipScroll){
   if (sv) sv.textContent = '16 / 32';
   _lutStudioInlineOpen = true;
   lutStudioSyncModeClass();
-  lutStudioUpdateToggleLabel();
   var host = document.getElementById('lutStudioInlineBody');
   var head = document.getElementById('lutStudioInlineHead');
   if (host) host.classList.add('on');
@@ -4341,7 +4386,6 @@ window.closeLutStudio = function(){
   lutStudioLayerAdjustReset();
   _lutStudioInlineOpen = false;
   lutStudioSyncModeClass();
-  lutStudioUpdateToggleLabel();
   var host = document.getElementById('lutStudioInlineBody');
   var head = document.getElementById('lutStudioInlineHead');
   if (host) host.classList.remove('on');
@@ -4892,6 +4936,7 @@ document.querySelectorAll('.section-header').forEach(h => h.onclick = () => {
   const body = h.nextElementSibling;
   if (body) body.style.display = body.style.display==='none' ? '' : 'none';
   h.classList.toggle('collapsed');
+  setTimeout(function(){ try { lutStudioUpdateStickyTop(); } catch(e) {} }, 0);
 });
 document.querySelectorAll('.hist-tab').forEach(t => t.onclick = () => {
   document.querySelectorAll('.hist-tab').forEach(x=>x.classList.remove('active'));
@@ -8457,7 +8502,6 @@ function edxGroup(g){
   if(rightBox && (g==='lut' || wasLutEdit)) rightBox.scrollTop=0;
   var isLutTab=(g==='lut');
   lutStudioSyncModeClass();
-  lutStudioUpdateToggleLabel();
   if(g==='basic'||g==='lut'){ try{ if(window.drawHist) drawHist(window._lastHist); }catch(e){} }
   if(g==='fx'){ try{ if(window.updateGuide) updateGuide(); }catch(e){} }
   setTimeout(function(){
@@ -8470,6 +8514,7 @@ function edxGroup(g){
     }
   }, 0);
 }
+try{ lutStudioDecorateSliderResetButtons(); }catch(e){}
 try{ edxUiMigrate(); edxApplySavedOrder(); edxSetupSortHandles(); edxGroup('basic'); setTimeout(lutStudioUpdateStickyTop, 80); }catch(e){}
 </script>
 <style>
